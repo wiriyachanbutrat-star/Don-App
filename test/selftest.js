@@ -188,6 +188,10 @@ function check(name, cond, detail) {
   check('strategy: institutional (SELL) → DISTRIBUTION', dn.institutional && dn.institutional.state === 'DISTRIBUTION' && dn.institutional.side === 'SELL' && dn.institutional.components.length === 6 && dn.institutional.checklist.some(c => /Sweep High/.test(c.name)), JSON.stringify(dn.institutional && dn.institutional.checklist.map(c => c.name)));
   check('strategy: institutional SELL targets below price', (dn.institutional.targets || []).every(t => t.price < dn.price));
   check('strategy: institutional flat → NO_TREND', fr.institutional && fr.institutional.state === 'NO_TREND' && fr.institutional.side === null);
+  // LQ Sniper is part of the analysis payload, with per-TF backtest evidence attached
+  check('strategy: payload carries lqSniper (score/tier/plan fields)', up.lqSniper && typeof up.lqSniper.score === 'number' && ['WAIT', 'SETUP', 'VALID', 'SNIPER'].includes(up.lqSniper.tier) && ['BUY', 'SELL', 'WAIT'].includes(up.lqSniper.signal));
+  const lqEv = iv => S.analyze({ assetKey: 'XAU', interval: iv, entryCandles: mk(320, 2000, 0.8), structureCandles: mk(320, 1950, 1.2), trendCandles: mk(320, 1900, 1.6) }).lqSniper.evidence.level;
+  check('strategy: LQ evidence levels per TF (4h good, 15/30m weak, 1h none)', lqEv('4h') === 'good' && lqEv('15min') === 'weak' && lqEv('30min') === 'weak' && lqEv('1h') === 'none');
   check('strategy: session field present', up.signal.session && typeof up.signal.session.ok === 'boolean');
 
   // Session gate: same clean uptrend but the last bar lands at 03:00 UTC
@@ -239,6 +243,59 @@ function check(name, cond, detail) {
   }
   const mr = S.meanReversion(mrc);
   check('meanReversion: returns rsi/adx/bb on enough data', mr.rsi != null && mr.adx != null && mr.bb && typeof mr.fire === 'boolean', JSON.stringify({ fire: mr.fire, rsi: mr.rsi, adx: mr.adx }));
+}
+
+
+// ---- LQ Sniper (liquidity-sweep model) --------------------------------------
+{
+  const { lqSniper } = require('../lib/lqsniper');
+  // Build candles from [[target, bars], ...] legs; open at the leg midpoint so
+  // every turning bar is a strict fractal pivot.
+  const build = (start, legs) => {
+    const c = []; let p = start;
+    for (const [target, bars] of legs) {
+      for (let i = 1; i <= bars; i++) {
+        const cl = p + (target - p) * (i / bars);
+        const prev = c.length ? c[c.length - 1].close : p;
+        const o = (prev + cl) / 2;
+        c.push({ time: `2024-03-01 ${String(Math.floor(c.length / 4) % 24).padStart(2, '0')}:${String((c.length % 4) * 15).padStart(2, '0')}:00`, open: o, high: Math.max(o, cl) + 0.5, low: Math.min(o, cl) - 0.5, close: cl });
+      }
+      p = target;
+    }
+    return c;
+  };
+  const legs = [[2050, 1], [2070, 6], [2055, 6], [2072, 6], [2056, 6], [2074, 6], [2057, 6],
+    [2100, 6], [2060, 6], [2090, 6], [2040, 6], [2075, 6], [2041, 6], [2062, 6], [2046, 5]];
+  let bull = build(2050, legs);
+  const sweepIdx = bull.length - 1;
+  bull[sweepIdx] = { ...bull[sweepIdx], open: 2043, high: 2048, low: 2034, close: 2046 };   // pierces SSL 2040, closes back above
+  bull = bull.concat(build(bull[bull.length - 1].close, [[2088, 6], [2064, 6]]));            // CHOCH > 2062, BOS > 2075, pullback
+  const last = bull.length - 1;
+  bull[last] = { ...bull[last], open: 2063.0, high: 2065.5, low: 2061.6, close: 2065.0 };    // retest bar reacts off the QM zone
+
+  const up = lqSniper({ candles: bull, bias: { struct: 'UP', trend: 'UP' } });
+  check('lq: bullish chain → sweep + CHOCH + BOS + retest', up.liquidity.swept === 'SSL' && up.choch.confirmed && up.bos.confirmed && up.retest.confirmed, JSON.stringify(up.blockers));
+  check('lq: bullish chain → BUY signal at score >= 75', up.signal === 'BUY' && up.score >= 75, `score ${up.score} ${up.signal}`);
+  check('lq: sweep level = lowest low of last 2 swing lows', up.liquidity.sweep && Math.abs(up.liquidity.sweep.level - 2039.5) < 0.6, JSON.stringify(up.liquidity.sweep));
+  check('lq: SL = sweep low − ATR×0.15, below entry; TP1 > entry', up.plan && up.plan.sl < up.plan.entry && up.plan.tp1 > up.plan.entry && Math.abs(up.plan.sl - (up.liquidity.sweep.extreme - up.atr * 0.15)) < 0.1, JSON.stringify(up.plan));
+  check('lq: tier follows score bands', ['SETUP', 'VALID', 'SNIPER'].includes(up.tier) && up.tier === (up.score >= 85 ? 'SNIPER' : up.score >= 75 ? 'VALID' : 'SETUP'));
+  check('lq: score is the sum of its components (max 100)', up.components.reduce((a, c) => a + c.earned, 0) === up.score && up.components.reduce((a, c) => a + c.max, 0) === 100);
+
+  // No sweep yet (stop before the sweep candle) → must not signal
+  const noSweep = lqSniper({ candles: bull.slice(0, sweepIdx - 8), bias: { struct: 'UP', trend: 'UP' } });
+  check('lq: no sweep → WAIT with a sweep blocker', noSweep.signal === 'WAIT' && noSweep.blockers.some(b => /Sweep/.test(b)));
+  // Sweep + CHOCH + BOS but the retest has not happened yet → still WAIT
+  const preRetest = lqSniper({ candles: bull.slice(0, sweepIdx + 9), bias: { struct: 'UP', trend: 'UP' } });
+  check('lq: no retest yet → WAIT (waiting for retest)', preRetest.signal === 'WAIT' && preRetest.bos.confirmed && !preRetest.retest.confirmed, JSON.stringify(preRetest.blockers));
+  // No bias → WAIT
+  check('lq: no H1/H4 bias → WAIT', lqSniper({ candles: bull, bias: { struct: 'RANGE', trend: 'NEUTRAL' } }).signal === 'WAIT');
+
+  // Mirror the whole series around a constant → a bearish chain must give SELL
+  const K = 4200;
+  const bear = bull.map(c => ({ ...c, open: K - c.open, close: K - c.close, high: K - c.low, low: K - c.high }));
+  const dn = lqSniper({ candles: bear, bias: { struct: 'DOWN', trend: 'DOWN' } });
+  check('lq: bearish mirror → BSL sweep + CHOCH + BOS + retest', dn.liquidity.swept === 'BSL' && dn.choch.confirmed && dn.bos.confirmed && dn.retest.confirmed, JSON.stringify(dn.blockers));
+  check('lq: bearish mirror → SELL, SL above entry, TP1 below', dn.signal === 'SELL' && dn.plan.sl > dn.plan.entry && dn.plan.tp1 < dn.plan.entry, JSON.stringify(dn.plan));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -31,6 +31,56 @@
 **Entry/SL/TP:** Entry = ราคาปัจจุบัน · SL พ้นแนว + บัฟเฟอร์ 0.3×ATR (บีบ 1–3×ATR) ·
 TP = RR 1:1.6 หรือ swing ตรงข้าม (ไม่เกิน 3R)
 
+## Dashboard — XAUUSD LQ SNIPER (โมเดลหลัก, สลับได้ที่มุมขวาบน)
+
+โมเดล liquidity-sweep ตามสเปก — `lib/lqsniper.js` · คำนวณใน `/api/signal` (field `lqSniper`) ·
+สลับกับโมเดล Institutional (เดิม) ด้วยปุ่ม **LQ Sniper / Institutional** บนหน้าเว็บ
+
+```
+H1/H4 BIAS → BULLISH: SSL LQ → Sweep → CHOCH/MSS → BOS → QM/OB/FVG → M15 Retest → BUY 🟢
+             BEARISH: BSL LQ → Sweep → CHOCH/MSS → BOS → QM/OB/FVG → M15 Retest → SELL 🔴
+```
+
+**สูตร (ทุกข้อเป็นกฎที่เทสต์ได้ — ดู `test/selftest.js` ชุด `lq:`)**
+
+| ขั้น | กฎ |
+|---|---|
+| Bias | โครงสร้าง H1 (HH/HL หรือ LH/LL) เป็นตัวกำหนดฝั่ง · H4 EMA-trend ตรงกัน = เต็ม, สวนกัน/ไม่ชัด = ครึ่ง |
+| BSL / SSL | BSL = high สูงสุดของ swing high 2 จุดล่าสุด · SSL = low ต่ำสุดของ swing low 2 จุดล่าสุด |
+| Sweep | BUY: `Low < SSL AND Close > SSL` · SELL: `High > BSL AND Close < BSL` (ต้องปิดกลับแล้วยืนอยู่) |
+| CHOCH | BUY: ปิด > Lower High ก่อนหน้า (swing high ล่าสุดก่อน sweep) · SELL: ปิด < Higher Low ก่อนหน้า |
+| BOS | BUY: ปิด > swing high ก่อนหน้าที่สูงกว่า LH · SELL: ปิด < swing low ก่อนหน้าที่ต่ำกว่า HL |
+| QM zone | ระดับ LH/HL ที่ทะลุ ± ATR×0.10 (+ OB = แท่งสวนสุดท้ายก่อน sweep, FVG = ช่องว่าง 3 แท่งใน impulse) |
+| Retest | หลัง BOS ราคากลับเข้าโซนแล้วมีแท่งตอบสนอง (BUY: low ≤ โซนบน, ปิด > โซนล่าง และเป็นแท่งเขียว) |
+| SL | Sweep Low − ATR×0.15 (SELL: Sweep High + ATR×0.15) |
+| TP | TP1 = Previous High/Low ที่ห่างอย่างน้อย 1R · TP2 = BSL/SSL · อ้างอิง TP_RR2 / TP_RR3 ด้วย |
+| Entry | โซน Aggressive / Normal / Conservative แสดงเป็นแนวอ้างอิง · สัญญาณเข้าเมื่อ retest ยืนยัน (ราคาตลาดตอนนั้น) |
+
+**คะแนน /100:** H1/H4 Bias 20 · Sweep 25 · CHOCH 15 · BOS 15 · Displacement 10 · QM/OB/FVG 10 (โซนซ้อนกัน = 10, โซนเดี่ยว = 6) · RR≥1:2 (ถึง TP2) 5 ·
+`0–59 WAIT · 60–74 SETUP · 75–84 VALID · 85+ SNIPER` — แสดง BUY/SELL เฉพาะ score ≥ 75 **และ** Sweep+CHOCH+BOS+Retest ครบ
+
+### Backtest LQ Sniper — ผลจริง (ไม่ใช่ตัวเลขสวย)
+
+`GET /api/backtest?mode=lqsniper&interval=15min` หรือปุ่มบน dashboard · `runLqSniperBacktest()` เข้าที่ปิดแท่งที่สัญญาณขึ้น, คิดสเปรด,
+ปิดครึ่งที่ TP1 เลื่อน SL มา BE, TP2 = BSL/SSL · walk-forward ไม่มี look-ahead · ข้อมูลจาก Twelve Data (`getHistory()` แบ่งหน้าย้อนหลังได้ลึกกว่า 5000 แท่ง)
+ใช้สเปกตรงตัว **ไม่จูนพารามิเตอร์**:
+
+| Entry TF (bias จาก) | ช่วงข้อมูล | เทรด | ชนะ | กำไร/ไม้ | PF | Max DD |
+|---|---|---|---|---|---|---|
+| **H4** (D1 / W1) 🟢 | 33.8 เดือน | 29 | 65% | **+0.58R** | **3.1** | 3R |
+| **M15** (H1 / H4) 🟡 ตรงสเปก | 10.7 เดือน | 104 | 50% | +0.20R | 1.5 | 10.7R |
+| M30 (H1 / H4) 🟡 | 10.7 เดือน | 71 | 43% | +0.11R | 1.3 | 7.6R |
+| H1 (H4 / D1) ⚠️ | 18.7 เดือน | 71 | 39% | +0.05R | 1.1 | 9.6R |
+
+**อ่านให้ถูก:**
+- **M15 (TF ตามสเปก) เป็นบวกโดยรวม** และทั้งฝั่ง BUY/SELL ชนะ ~50% เท่ากัน (ไม่ใช่แค่ทองขาขึ้น) — ดีกว่าทุกโมเดลก่อนหน้าบน TF เล็ก แต่ **แบ่งครึ่งข้อมูล
+  แล้วครึ่งแรก (in-sample, 65 เทรด) +0.30R / PF 1.9 ส่วนครึ่งหลัง (out-of-sample, 40 เทรด) เหลือ +0.05R / PF 1.1** — edge อาจกำลังหดหรือเป็นแค่ noise ของ sample เล็ก (SE ต่อไม้ ~0.15R)
+- **H4 แรงที่สุดแต่ออกน้อย** (~0.9 เทรด/เดือน, 29 เทรด — sample เล็ก; ครึ่งหลัง 10 เทรด +0.18R / PF 1.4 ก็อ่อนลงเช่นกัน)
+- ลองขยับพารามิเตอร์ทีละตัว (sweep lookback, retest bars, zone/SL buffer, min-TP1, partial, hold time, session, ฝั่ง) แล้ว **ไม่มีตัวไหนดีขึ้นทั้งสองครึ่งอย่างมีนัยสำคัญ**
+  (hold time เปลี่ยนผลแบบสวิงคนละทิศต่อ TF) จึงเลือกไม่จูน — เพราะสิ่งที่จูนได้ในข้อมูลชุดเดียวมักเป็น overfit
+- ทำซ้ำได้: `node scripts/fetch-history.js 15min 30000` แล้ว `node scripts/lq-sweep.js 15min`
+- หน้าเว็บแสดงระดับหลักฐานต่อ TF (`lqSniper.evidence`: good / weak / none) ทุกครั้ง — M15/M30 ป้าย 🟡 (บวกแต่บาง), H1 ⚠️, H4 ✅
+
 ## Dashboard — Institutional Accumulation / Distribution Model
 
 หน้าแรก (`/`) แสดงโมเดล **"ธนาคารสะสม/กระจายทอง"** — คิดจาก payload เดิมของ `/api/signal`
@@ -154,6 +204,8 @@ npm test
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `lib/indicators.js` | EMA/RSI/ATR/ADX/MACD/Bollinger + swings/marketStructure/rejection/breakAndRetest |
+| `lib/lqsniper.js` | XAUUSD LQ Sniper: bias → sweep → CHOCH → BOS → QM/OB/FVG → retest, คะแนน /100 |
+| `scripts/` | `fetch-history.js` (ดึงข้อมูลลึกลง `.cache/`) · `lq-sweep.js` (วิจัย LQ Sniper แบบ in/out-of-sample) |
 | `lib/strategy.js` | XAUUSD Smart Entry: top-down 3 TF, checklist /9, gate, Entry/SL/TP |
 | `lib/marketData.js` | ดึง 3 กรอบเวลาจาก Twelve Data + แคช + dedupe |
 | `lib/backtest.js` | walk-forward backtest คืนสถิติหน่วย R |

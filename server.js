@@ -5,10 +5,10 @@ const path = require('path');
 const express = require('express');
 const nodemailer = require('nodemailer');
 
-const { ASSETS, VALID_INTERVALS, getAnalysis, getLongSeries } = require('./lib/marketData');
+const { ASSETS, VALID_INTERVALS, getAnalysis, getLongSeries, getHistory } = require('./lib/marketData');
 const { assetConfig, higherInterval, trendInterval } = require('./lib/strategy');
 const { getCommentary, MODEL: AI_MODEL } = require('./lib/aiCommentary');
-const { runBacktest, runInstitutionalBacktest, runTriggerBacktest, runMeanReversionBacktest } = require('./lib/backtest');
+const { runBacktest, runInstitutionalBacktest, runTriggerBacktest, runMeanReversionBacktest, runLqSniperBacktest } = require('./lib/backtest');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -81,6 +81,17 @@ app.get('/api/commentary', async (req, res) => {
 // Walk-forward backtest of the live strategy over months of real candles.
 // One Twelve Data call per (interval), cached an hour. Result cached 30 min
 // since the computation is heavy.
+
+// LQ Sniper needs months of intraday bars to mean anything, so its backtest pages
+// Twelve Data backwards (getHistory) instead of the single 5000-bar call:
+// [entry bars, structure-TF bars, trend-TF bars].  First run per hour takes ~1 min
+// (8 credits/min pacing); results are cached afterwards.
+const LQ_DEPTH = {
+  '15min': [30000, 12000, 5000],
+  '30min': [15000, 12000, 5000],
+  '1h':    [12000, 5000, 3000],
+  '4h':    [5000, 3000, 1000],
+};
 const backtestCache = new Map();
 const BACKTEST_TTL_MS = 30 * 60 * 1000;
 
@@ -91,7 +102,7 @@ app.get('/api/backtest', async (req, res) => {
   const asset = pickAsset(req.query.asset);
   const interval = pickInterval(req.query.interval);
   const bars = Math.max(800, Math.min(5000, Number(req.query.bars) || 3000));
-  const mode = ['institutional', 'trigger', 'meanreversion'].includes(req.query.mode) ? req.query.mode : 'signal';
+  const mode = ['institutional', 'trigger', 'meanreversion', 'lqsniper'].includes(req.query.mode) ? req.query.mode : 'signal';
   const cacheKey = `${mode}:${asset}:${interval}:${bars}`;
   const hit = backtestCache.get(cacheKey);
   if (hit && Date.now() - hit.time < BACKTEST_TTL_MS) {
@@ -100,7 +111,13 @@ app.get('/api/backtest', async (req, res) => {
   try {
     const t0 = Date.now();
     let result;
-    if (mode === 'meanreversion') {
+    if (mode === 'lqsniper' && LQ_DEPTH[interval]) {
+      const [nE, nS, nT] = LQ_DEPTH[interval];
+      const candles = await getHistory(asset, interval, nE);
+      const structureCandles = await getHistory(asset, higherInterval(interval), nS);
+      const trendCandles = await getHistory(asset, trendInterval(interval), nT);
+      result = runLqSniperBacktest({ assetKey: asset, interval, candles, structureCandles, trendCandles });
+    } else if (mode === 'meanreversion') {
       // Single-TF model — no higher-TF fetch needed.
       const candles = await getLongSeries(asset, interval, bars);
       result = runMeanReversionBacktest({ assetKey: asset, interval, candles });
@@ -110,7 +127,9 @@ app.get('/api/backtest', async (req, res) => {
         getLongSeries(asset, higherInterval(interval), bars),
         getLongSeries(asset, trendInterval(interval), bars),
       ]);
-      result = mode === 'trigger'
+      result = mode === 'lqsniper'
+        ? runLqSniperBacktest({ assetKey: asset, interval, candles, structureCandles, trendCandles })
+        : mode === 'trigger'
         ? runTriggerBacktest({ assetKey: asset, interval, candles, structureCandles, trendCandles })
         : mode === 'institutional'
           ? runInstitutionalBacktest({ assetKey: asset, interval, candles, structureCandles, trendCandles, minScore: 64, tpR: 0.5 })
