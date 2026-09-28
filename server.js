@@ -8,7 +8,7 @@ const nodemailer = require('nodemailer');
 const { ASSETS, VALID_INTERVALS, getAnalysis, getLongSeries, getHistory } = require('./lib/marketData');
 const { assetConfig, higherInterval, trendInterval } = require('./lib/strategy');
 const { getCommentary, MODEL: AI_MODEL } = require('./lib/aiCommentary');
-const { runBacktest, runInstitutionalBacktest, runTriggerBacktest, runMeanReversionBacktest, runLqSniperBacktest } = require('./lib/backtest');
+const { runBacktest, runInstitutionalBacktest, runTriggerBacktest, runMeanReversionBacktest, runLqSniperBacktest, runMa200FadeBacktest } = require('./lib/backtest');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -92,6 +92,7 @@ const LQ_DEPTH = {
   '1h':    [12000, 5000, 3000],
   '4h':    [5000, 3000, 1000],
 };
+const FADE_DEPTH = { '5min': 20000, '15min': 20000 };
 const backtestCache = new Map();
 const BACKTEST_TTL_MS = 30 * 60 * 1000;
 
@@ -102,7 +103,7 @@ app.get('/api/backtest', async (req, res) => {
   const asset = pickAsset(req.query.asset);
   const interval = pickInterval(req.query.interval);
   const bars = Math.max(800, Math.min(5000, Number(req.query.bars) || 3000));
-  const mode = ['institutional', 'trigger', 'meanreversion', 'lqsniper'].includes(req.query.mode) ? req.query.mode : 'signal';
+  const mode = ['institutional', 'trigger', 'meanreversion', 'lqsniper', 'ma200fade'].includes(req.query.mode) ? req.query.mode : 'signal';
   const cacheKey = `${mode}:${asset}:${interval}:${bars}`;
   const hit = backtestCache.get(cacheKey);
   if (hit && Date.now() - hit.time < BACKTEST_TTL_MS) {
@@ -117,6 +118,10 @@ app.get('/api/backtest', async (req, res) => {
       const structureCandles = await getHistory(asset, higherInterval(interval), nS);
       const trendCandles = await getHistory(asset, trendInterval(interval), nT);
       result = runLqSniperBacktest({ assetKey: asset, interval, candles, structureCandles, trendCandles });
+    } else if (mode === 'ma200fade') {
+      // Single-TF; paged deep history like LQ (5000 M5 bars is only ~17 days).
+      const candles = await getHistory(asset, interval, FADE_DEPTH[interval] || 5000);
+      result = runMa200FadeBacktest({ assetKey: asset, interval, candles });
     } else if (mode === 'meanreversion') {
       // Single-TF model — no higher-TF fetch needed.
       const candles = await getLongSeries(asset, interval, bars);

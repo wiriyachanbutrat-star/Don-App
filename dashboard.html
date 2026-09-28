@@ -62,6 +62,8 @@
   /* ---- model switch + LQ Sniper ---- */
   body.m-lq .only-inst{display:none!important;}
   body.m-inst .only-lq{display:none!important;}
+  body.m-fade .only-inst, body.m-fade .only-lq{display:none!important;}
+  body:not(.m-fade) .only-fade{display:none!important;}
   .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
   .seg button{border:0;border-radius:0;background:var(--sunk);color:var(--dim);padding:7px 12px;font-size:12px;font-weight:600;}
   .seg button.on{background:var(--gold);color:#1a1200;}
@@ -209,6 +211,7 @@
       <div class="seg" id="modelSeg" title="เลือกโมเดลวิเคราะห์">
         <button data-m="lq" class="on">LQ Sniper</button>
         <button data-m="inst">Institutional</button>
+        <button data-m="fade">สวนเทรนด์ MA200</button>
       </div>
       <div id="statusBadge" class="statusbadge wait">
         <span class="sb-word">—</span>
@@ -223,6 +226,7 @@
         <option value="BTC">BTC/USD</option>
       </select>
       <select id="intervalSel" title="กรอบเวลาหาจุดเข้า">
+        <option value="5min">M5 ⚠️</option>
         <option value="15min">M15 ⚠️</option>
         <option value="30min">M30 ✅</option>
         <option value="1h">H1 ⚠️</option>
@@ -239,6 +243,10 @@
   <div class="panel only-lq">
     <h2>XAUUSD LQ SNIPER — H1/H4 Bias → LQ → Sweep → CHOCH → BOS → QM/OB/FVG → Retest → Signal</h2>
     <div class="flow" id="lqFlow"></div>
+  </div>
+  <div class="panel only-fade">
+    <h2>สวนเทรนด์คนส่วนใหญ่ — EMA200 · M5 / M15 · Stretch (ไล่ราคาเกิน) · Trap (ทะลุหลอก) · Bounce (เทขายตอนย่อ)</h2>
+    <div class="flow" id="fadeFlow"></div>
   </div>
 
   <!-- ===== MAIN ===== -->
@@ -278,6 +286,46 @@
           <div><label for="lqContract">Contract / lot</label><input id="lqContract" type="number" step="1" min="1" value="100"></div>
         </div>
         <div class="evid weak" id="lqEvid">—</div>
+      </div>
+
+      <!-- MA200 FADE CARD -->
+      <div class="panel only-fade">
+        <h2>MA200 FADE — สวนเทรนด์</h2>
+        <div class="lqcard">
+          <div class="lqrow"><span class="k">CROWD</span><span class="v" id="fdCrowd">—</span></div>
+          <div class="lqrow"><span class="k">EMA200</span><span class="v" id="fdMa">—</span></div>
+          <div class="lqrow"><span class="k">ห่างจาก EMA200</span><span class="v" id="fdDist">—</span></div>
+          <div class="lqrow"><span class="k">RSI 14</span><span class="v" id="fdRsi">—</span></div>
+          <div class="lqrow"><span class="k">SETUP</span><span class="v" id="fdSetup">—</span></div>
+          <div class="lqsig wait" id="fdSig">SIGNAL — WAIT</div>
+          <div class="lqrow"><span class="k">ENTRY</span><span class="v" id="fdEntry">—</span></div>
+          <div class="lqrow"><span class="k">SL</span><span class="v" id="fdSl" style="color:var(--sell)">—</span></div>
+          <div class="lqrow"><span class="k">TP1</span><span class="v" id="fdTp1" style="color:var(--buy)">—</span></div>
+          <div class="lqrow"><span class="k">TP2</span><span class="v" id="fdTp2" style="color:var(--buy)">—</span></div>
+          <div class="lqrow" style="border-bottom:0;"><span class="k">RR</span><span class="v" id="fdRR">—</span></div>
+        </div>
+        <div class="lqsub" id="fdWatch">—</div>
+        <div class="rr2" style="margin-top:10px;">
+          <div class="pill"><div class="k">ความเสี่ยง / ไม้</div><div class="v" id="fdRiskUsd">—</div></div>
+          <div class="pill"><div class="k">กำไรที่ TP1</div><div class="v" id="fdRewardUsd">—</div></div>
+        </div>
+        <div class="calc">
+          <div><label for="fdLot">Lot</label><input id="fdLot" type="number" step="0.01" min="0.01" value="0.01"></div>
+          <div><label for="fdContract">Contract / lot</label><input id="fdContract" type="number" step="1" min="1" value="100"></div>
+        </div>
+        <div class="evid none" id="fdEvid">—</div>
+      </div>
+
+      <!-- MA200 FADE CHECKLIST -->
+      <div class="panel only-fade">
+        <h2>เงื่อนไขสวนเทรนด์ — Checklist</h2>
+        <div class="comp" id="fdComp"></div>
+        <div class="lqsub" id="fdBlockers"></div>
+        <div class="lqsub" style="margin-top:8px;line-height:1.6;">
+          <b>Stretch</b> — คนไล่ราคาไกลจาก EMA200 ≥ 3×ATR + RSI สุด + แท่งกลับตัว → สวน · TP1 ครึ่งทางกลับ EMA200 · TP2 = EMA200<br>
+          <b>Trap</b> — คนเข้าตามการทะลุ EMA200 แต่ราคาปิดกลับภายใน 6 แท่ง → สวนฝั่งที่ติดกับดัก · TP1 1R · TP2 จุดที่ราคาหลุดมา<br>
+          <b>Bounce</b> — EMA200 ชี้ทาง คนเทขายตอนราคาย่อมาแตะเส้น (RSI ≤ 45) + แท่งกลับตัว → เข้าสวนคนขาย · TP1 1.5R · TP2 High เดิม
+        </div>
       </div>
 
       <!-- LQ SNIPER SCORE -->
@@ -458,7 +506,7 @@ const META = {
   XAU: { title:'ระบบหาจุดที่ “ธนาคารสะสมทอง (เข้าซื้อ)”', sub:'XAUUSD — Institutional Accumulation Model', tv:'OANDA:XAUUSD', contract:100 },
   BTC: { title:'ระบบหาจุดที่ “รายใหญ่สะสมบิตคอยน์ (เข้าซื้อ)”', sub:'BTCUSD — Institutional Accumulation Model', tv:'BITSTAMP:BTCUSD', contract:1 },
 };
-const TF_LABEL = { '15min':'M15','30min':'M30','1h':'H1','4h':'H4' };
+const TF_LABEL = { '5min':'M5','15min':'M15','30min':'M30','1h':'H1','4h':'H4' };
 let ASSET = 'XAU', last = null, lastTrade = null;
 
 const $ = id => document.getElementById(id);
@@ -512,6 +560,21 @@ function renderFlow(inst){
 
 /* ---------- top status: เข้าซื้อ / เข้าขาย / รอ ---------- */
 function renderStatus(d){
+  if(MODEL==='fade'){
+    const f = d.ma200Fade, el = $('statusBadge'), note = $('sbNote');
+    let cls='wait', word='รอ', txt = 'ไม่มีข้อมูล MA200 Fade';
+    if(f){
+      const weak = f.evidence && f.evidence.level!=='good' ? (f.evidence.level==='none' ? ' ⚠️ TF นี้ไม่มี edge' : ' 🟡 edge บาง') : '';
+      if(f.signal==='BUY'||f.signal==='SELL'){
+        cls = f.signal==='BUY'?'buy':'sell'; word = f.signal==='BUY'?'เข้าซื้อ':'เข้าขาย';
+        txt = `สวนเทรนด์ ${f.setup} · RR 1:${f.plan?f.plan.rr1:'?'} · SL ${fmt(f.plan&&f.plan.sl)}${weak}`;
+      } else txt = `Crowd ${f.crowd} · ${fmt(f.distAtr,1)}×ATR จาก EMA200 — ${(f.blockers&&f.blockers[0])||'รอเซ็ตอัพ'}`;
+    }
+    el.className = 'statusbadge ' + cls;
+    el.querySelector('.sb-word').textContent = word;
+    note.textContent = txt;
+    return;
+  }
   if(MODEL==='lq' && d.lqSniper){
     const q = d.lqSniper, el = $('statusBadge'), note = $('sbNote');
     const weak = q.evidence && q.evidence.level!=='good' ? (q.evidence.level==='none' ? ' ⚠️ TF นี้ยังไม่ยืนยัน' : ' 🟡 edge บาง') : '';
@@ -653,14 +716,19 @@ function planLevels(d){
   }
   return { live:false };
 }
+function planLevelsFade(d){
+  const f = d.ma200Fade, pl = f && f.plan;
+  if(!pl) return { live:false };
+  return { entry:pl.entry, sl:pl.sl, tp1:pl.tp1, tp2:pl.tp2, risk:pl.risk, live:true, fired:f.signal!=='WAIT', side:f.side };
+}
 function riskCalc(){
   if(!last) return;
-  const lq = MODEL==='lq';
-  const p = lq ? planLevelsLq(last) : planLevels(last);
-  const lot = Math.max(Number($(lq?'lqLot':'lot').value)||0.01, 0.01);
-  const contract = Math.max(Number($(lq?'lqContract':'contract').value)||1, 1);
+  const pre = MODEL==='lq' ? 'lq' : MODEL==='fade' ? 'fd' : '';
+  const p = MODEL==='lq' ? planLevelsLq(last) : MODEL==='fade' ? planLevelsFade(last) : planLevels(last);
+  const lot = Math.max(Number($(pre?pre+'Lot':'lot').value)||0.01, 0.01);
+  const contract = Math.max(Number($(pre?pre+'Contract':'contract').value)||1, 1);
   const unit = lot * contract;
-  const rid = lq?'lqRiskUsd':'riskUsd', wid = lq?'lqRewardUsd':'rewardUsd';
+  const rid = pre?pre+'RiskUsd':'riskUsd', wid = pre?pre+'RewardUsd':'rewardUsd';
   if(!p.live || p.risk==null){ $(rid).textContent='—'; $(wid).textContent='—'; return; }
   $(rid).textContent = '$' + Math.round(p.risk * unit).toLocaleString();
   $(wid).textContent = '$' + Math.round(Math.abs(p.tp1-p.entry) * unit).toLocaleString();
@@ -709,6 +777,11 @@ function renderChecklist(d){
 
 /* ---------- brand ---------- */
 function renderBrand(d){
+  if(MODEL==='fade'){
+    $('brandTitle').textContent = 'สวนเทรนด์คนส่วนใหญ่ — MA200 FADE';
+    $('brandSub').textContent = (ASSET==='BTC'?'BTCUSD':'XAUUSD') + ' · EMA200 · หาจุดเข้า M5 / M15 · Stretch · Trap · Bounce';
+    return;
+  }
   if(MODEL==='lq'){
     $('brandTitle').textContent = 'XAUUSD LQ SNIPER';
     $('brandSub').textContent = 'Liquidity Sweep Model — H1/H4 Bias · Sweep → CHOCH → BOS → QM/OB/FVG → Retest';
@@ -764,7 +837,7 @@ function initChart(){
   try{ box.innerHTML=''; }catch(e){}
   tvReady=false; tvShapes=[];
   const interval = $('intervalSel').value;
-  const tvInt = { '15min':'15','30min':'30','1h':'60','4h':'240' }[interval] || '60';
+  const tvInt = { '5min':'5','15min':'15','30min':'30','1h':'60','4h':'240' }[interval] || '60';
   try{
     tvWidget = new TradingView.widget({
       autosize:true, symbol:META[ASSET].tv, interval:tvInt, timezone:'Etc/UTC', theme:'dark', style:'1',
@@ -794,6 +867,23 @@ function drawLines(){
         overrides:{linecolor:col,linewidth:1,linestyle:1,showLabel:true,textcolor:col,fontsize:10},disableSelection:true,disableSave:true,lock:true});
         if(id) tvShapes.push(id); }catch(e){}
     });
+  }
+  const fd = MODEL==='fade' && last && last.ma200Fade ? last.ma200Fade : null;
+  if(MODEL==='fade'){
+    if(!fd) return;
+    const line = (price, txt, col, style, w)=>{ if(price==null||!isFinite(price)) return; try{ const id = chart.createShape({time:now,price},{shape:'horizontal_line',text:txt+' '+Number(price).toFixed(2),
+      overrides:{linecolor:col,linewidth:w||1,linestyle:style,showLabel:true,textcolor:col,fontsize:10},disableSelection:true,disableSave:true,lock:true}); if(id) tvShapes.push(id); }catch(e){} };
+    line(fd.ma200, 'EMA200', '#a78bfa', 0, 2);
+    if(fd.plan){
+      const isB = fd.side==='BUY', fired = fd.signal!=='WAIT';
+      const ec = isB ? '#26d07c' : '#f4506b', sc2 = isB ? '#f4506b' : '#26d07c';
+      line(fd.plan.entry, (fired?'ENTRY ':'Entry~ ')+fd.setup, ec, fired?0:2, fired?2:1);
+      line(fd.plan.sl, 'SL', sc2, 2); line(fd.plan.tp1, 'TP1', ec, 2); line(fd.plan.tp2, 'TP2', ec, 2);
+    } else if(fd.watch){
+      line(fd.watch.sellAbove, 'Stretch SELL zone', '#f59e0b', 1);
+      line(fd.watch.buyBelow, 'Stretch BUY zone', '#f59e0b', 1);
+    }
+    return;
   }
   const lqq = MODEL==='lq' && last && last.lqSniper ? last.lqSniper : null;
   if(lqq){
@@ -853,6 +943,14 @@ function recordTradeLq(d){
   list.push({ time:Date.now(), interval:d.interval, side:q.side, entry:pl.entry, sl:pl.sl, tp:pl.tp1, status:'pending', model:'lq' });
   saveHist(list); renderHist();
 }
+function recordTradeFade(d){
+  const f = d.ma200Fade, pl = f && f.plan;
+  if(!pl || f.signal==='WAIT') return;
+  const list = loadHist();
+  if(list.find(r=>r.status==='pending')) return;
+  list.push({ time:Date.now(), interval:d.interval, side:f.side, entry:pl.entry, sl:pl.sl, tp:pl.tp1, status:'pending', model:'fade' });
+  saveHist(list); renderHist();
+}
 function recordTrade(d, tp1, sl){
   const es = d.institutional.entrySignal || {}, side = d.institutional.side || 'BUY';
   const entry = es.entry;
@@ -902,18 +1000,24 @@ function renderHist(){
 
 /* ---------- model switch (LQ Sniper / Institutional) ---------- */
 let MODEL = 'lq';
-try{ const m = localStorage.getItem('goldModel'); if(m==='inst' || m==='lq') MODEL = m; }catch(e){}
+try{ const m = localStorage.getItem('goldModel'); if(m==='inst' || m==='lq' || m==='fade') MODEL = m; }catch(e){}
 const IV_MARK = {
-  lq:   { '15min':'M15 🟡', '30min':'M30 🟡', '1h':'H1 ⚠️', '4h':'H4 ✅' },
-  inst: { '15min':'M15 ⚠️', '30min':'M30 ✅', '1h':'H1 ⚠️', '4h':'H4 ✅' },
+  lq:   { '5min':'M5 ⚠️', '15min':'M15 🟡', '30min':'M30 🟡', '1h':'H1 ⚠️', '4h':'H4 ✅' },
+  inst: { '5min':'M5 ⚠️', '15min':'M15 ⚠️', '30min':'M30 ✅', '1h':'H1 ⚠️', '4h':'H4 ✅' },
+  fade: { '5min':'M5 ⚠️', '15min':'M15 ⚠️', '30min':'M30 —', '1h':'H1 —', '4h':'H4 —' },
 };
 function applyModel(){
   document.body.classList.toggle('m-lq', MODEL==='lq');
   document.body.classList.toggle('m-inst', MODEL==='inst');
+  document.body.classList.toggle('m-fade', MODEL==='fade');
+  if(MODEL==='fade'){ const sel=$('intervalSel'); if(sel && sel.value!=='5min' && sel.value!=='15min') sel.value='5min'; }
   document.querySelectorAll('#modelSeg button').forEach(b=>b.classList.toggle('on', b.dataset.m===MODEL));
   document.querySelectorAll('#intervalSel option').forEach(o=>{ o.textContent = IV_MARK[MODEL][o.value] || o.textContent; });
   const bd = $('btDesc');
-  if(bd) bd.innerHTML = MODEL==='lq'
+  if(bd) bd.innerHTML = MODEL==='fade'
+    ? 'รัน <b>MA200 Fade</b> ย้อนหลัง ~20000 แท่ง walk-forward ไม่มี look-ahead คิดสเปรดแล้ว · ค่าเริ่มต้น = <b>Bounce · ยิงทุกช่วงเวลา</b> · ปิดครึ่งที่ TP1 เลื่อน SL มา BE<br>'
+      + '<b style="color:var(--amber)">M5 ชนะ ~42% · −0.03R · PF 0.95 (133 เทรด/3.4 เดือน) ≈ เสมอตัว</b> · <b style="color:var(--sell)">M15 −0.10R · PF 0.84 — ไม่มี edge</b> · <b style="color:var(--sell)">Stretch / Trap ติดลบทั้ง M5 และ M15 — ปิดการยิงสัญญาณไว้</b>'
+    : MODEL==='lq'
     ? 'รัน <b>LQ Sniper</b> ย้อนหลังสูงสุด 5000 แท่ง (ทุก TF ที่เลือก) walk-forward ไม่มี look-ahead คิดสเปรดแล้ว · เข้าเมื่อ score ≥ 75 + Sweep+CHOCH+BOS+Retest · ปิดครึ่งที่ TP1 (Previous High/Low ≥1R) เลื่อน SL มา BE · TP2 = BSL/SSL<br>'
       + '<b style="color:var(--buy)">H4 ชนะ ~65% · +0.58R · PF 3.1 (29 เทรด/34 เดือน)</b> · <b style="color:var(--amber)">M15 ชนะ ~50% · +0.20R · PF 1.5 (104 เทรด/10.7 เดือน แต่ครึ่งหลังเหลือ ≈ +0.05R)</b> · <b style="color:var(--amber)">M30 +0.11R · PF 1.3</b> · <b style="color:var(--faint)">H1 ≈ เสมอตัว</b>'
     : 'รันโมเดล Trigger (Institutional) ย้อนหลังสูงสุด 5000 แท่ง walk-forward ไม่มี look-ahead คิดสเปรดแล้ว · <b style="color:var(--buy)">H4: ชนะ ~65% · +0.62R/ไม้ · PF 2.9</b> · <b style="color:var(--amber)">M30: ชนะ ~55% · +0.32R</b> (sample เล็ก) · <b style="color:var(--sell)">M15 / H1: ติดลบ</b>';
@@ -922,8 +1026,10 @@ $('modelSeg').addEventListener('click', e=>{
   const b = e.target.closest('button'); if(!b || b.dataset.m===MODEL) return;
   MODEL = b.dataset.m;
   try{ localStorage.setItem('goldModel', MODEL); }catch(x){}
+  const ivBefore = $('intervalSel').value;
   applyModel();
-  if(last){ renderAll(last); }
+  if($('intervalSel').value !== ivBefore){ guard(initChart,'initChart'); refresh(); }
+  else if(last){ renderAll(last); }
 });
 
 /* ---------- LQ Sniper renderers ---------- */
@@ -1008,6 +1114,51 @@ function renderLq(d){
   evEl.innerHTML = (ev.level==='good' ? '✅ หลักฐาน backtest: ' : ev.level==='weak' ? '🟡 หลักฐาน backtest (บาง): ' : '⚠️ หลักฐาน backtest: ') + ev.note;
 }
 
+/* ---------- MA200 Fade renderers ---------- */
+function renderFadeFlow(d){
+  const f = d.ma200Fade; if(!f){ $('fadeFlow').innerHTML=''; return; }
+  const b = f.bounce||{}, s = f.stretch||{}, t = f.trap||{};
+  const fired = f.signal!=='WAIT';
+  const steps = [
+    { nm:'EMA200 ทิศ', ic:'📏', s: b.side ? 'done' : 'todo' },
+    { nm:'Crowd ' + (f.crowd||''), ic:'👥', s: f.crowd!=='FLAT' ? 'done' : 'todo' },
+    { nm: s.stretched ? 'Stretch ✓' : t.side ? 'Trap' : 'แตะ EMA200', ic:'🎯', s: (b.touched||s.stretched||t.side) ? 'done' : 'active' },
+    { nm:'RSI สุด', ic:'📐', s: (b.crowdPanics||s.rsiExtreme) ? 'done' : 'todo' },
+    { nm:'Rejection', ic:'🕯️', s: (b.rejection||s.rejection) ? 'done' : 'todo' },
+    { nm: f.signal==='BUY'?'BUY 🟢':f.signal==='SELL'?'SELL 🔴':'Signal', ic: f.signal==='SELL'?'📉':'🛒', s: fired ? 'done' : 'todo' },
+  ];
+  $('fadeFlow').innerHTML = steps.map(st=>`<div class="step ${st.s}"><div class="ic">${st.ic}</div><div class="nm">${st.nm}</div></div>`).join('');
+}
+function renderFade(d){
+  const f = d.ma200Fade; if(!f) return;
+  const crowdTxt = f.crowd==='LONG' ? 'LONG — คนส่วนใหญ่ถือ BUY' : f.crowd==='SHORT' ? 'SHORT — คนส่วนใหญ่ถือ SELL' : 'FLAT — ติดเส้น';
+  lqSet('fdCrowd', crowdTxt, f.crowd==='LONG'?'ok':f.crowd==='SHORT'?'bear':'no');
+  lqSet('fdMa', fmt(f.ma200) + (f.bounce&&f.bounce.side ? (f.bounce.side==='BUY'?' ↗ ชี้ขึ้น':' ↘ ชี้ลง') : ' → แบน'), '');
+  lqSet('fdDist', (f.distAtr!=null ? (f.distAtr>=0?'+':'')+fmt(f.distAtr,2)+' × ATR' : '—') + (f.atr?` (ATR ${fmt(f.atr)})`:''), Math.abs(f.distAtr||0)>=3?'part':'');
+  lqSet('fdRsi', fmt(f.rsi,1), f.rsi>=70?'bear':f.rsi<=30?'ok':'');
+  lqSet('fdSetup', f.setup ? f.setup + (f.signal==='WAIT'?' (รอ)':' ✓') : 'ยังไม่มี', f.setup?'ok':'no');
+  const sig = $('fdSig');
+  sig.className = 'lqsig ' + (f.signal==='BUY'?'buy':f.signal==='SELL'?'sell':'wait');
+  sig.textContent = f.signal==='BUY' ? 'SIGNAL 🟢 BUY (สวน)' : f.signal==='SELL' ? 'SIGNAL 🔴 SELL (สวน)' : 'SIGNAL — WAIT';
+  const pl = f.plan;
+  if(pl){
+    $('fdEntry').textContent = fmt(pl.entry) + (f.signal!=='WAIT' ? ' (ตลาด)' : ' (ยังไม่ยืนยัน)');
+    $('fdSl').textContent = fmt(pl.sl) + ` (${fmt(pl.riskAtr,1)}×ATR)`;
+    $('fdTp1').textContent = fmt(pl.tp1);
+    $('fdTp2').textContent = fmt(pl.tp2);
+    $('fdRR').textContent = `1 : ${pl.rr1} / 1 : ${pl.rr2}`;
+  } else ['fdEntry','fdSl','fdTp1','fdTp2','fdRR'].forEach(id=>$(id).textContent='—');
+  const w = f.watch||{};
+  $('fdWatch').innerHTML = `EMA200 <b>${fmt(w.ma200)}</b> · โซน Stretch SELL ≥ <b>${fmt(w.sellAbove)}</b> · โซน Stretch BUY ≤ <b>${fmt(w.buyBelow)}</b>`;
+  riskCalc();
+  $('fdComp').innerHTML = (f.checklist||[]).map(c=>
+    `<div class="r ${c.got?'on':''}"><span class="bul"></span><div class="txt"><div class="nm">${c.name}</div><div class="nt">${c.note}</div></div><span class="pts">${c.got?'✓':'—'}</span></div>`).join('');
+  $('fdBlockers').innerHTML = f.signal==='WAIT' && f.blockers && f.blockers.length ? '⏳ รอ: ' + f.blockers.slice(0,3).join(' · ') : (f.signal!=='WAIT' ? '✅ ครบเงื่อนไข — เข้าได้ ปิดครึ่งที่ TP1 แล้วเลื่อน SL มา BE' : '');
+  const ev = f.evidence || {level:'none', note:'—'};
+  const evEl = $('fdEvid'); evEl.className = 'evid ' + ev.level;
+  evEl.innerHTML = (ev.level==='good' ? '✅ หลักฐาน backtest: ' : ev.level==='weak' ? '🟡 หลักฐาน backtest (บาง): ' : '⚠️ หลักฐาน backtest: ') + ev.note;
+}
+
 /* ---------- orchestration ---------- */
 const guard = (fn,label) => { try{ fn(); }catch(e){ console.error(label, e); } };
 async function load(){
@@ -1026,6 +1177,8 @@ function renderAll(d){
   guard(()=>renderStatus(d),'status');
   guard(()=>renderLqFlow(d),'lqFlow');
   guard(()=>renderLq(d),'lq');
+  guard(()=>renderFadeFlow(d),'fadeFlow');
+  guard(()=>renderFade(d),'fade');
   guard(()=>renderFlow(d.institutional),'flow');
   guard(()=>renderScore(d.institutional),'score');
   guard(()=>renderMomentum(d),'momentum');
@@ -1037,15 +1190,16 @@ function renderAll(d){
   guard(()=>checkHist(d),'hist');
   guard(drawLines,'drawLines');
   if(MODEL==='lq') guard(()=>recordTradeLq(d),'recordLq');
+  if(MODEL==='fade') guard(()=>recordTradeFade(d),'recordFade');
 }
 
 // Auto-pull AI analysis once per candle when the entry trigger fires.
 let aiAutoKey = null;
 function maybeAutoAI(d){
-  const I = d.institutional, Q = d.lqSniper;
-  const fired = MODEL==='lq' ? !!(Q && Q.signal!=='WAIT') : !!(I.entrySignal && I.entrySignal.fire);
+  const I = d.institutional, Q = d.lqSniper, F = d.ma200Fade;
+  const fired = MODEL==='lq' ? !!(Q && Q.signal!=='WAIT') : MODEL==='fade' ? !!(F && F.signal!=='WAIT') : !!(I.entrySignal && I.entrySignal.fire);
   if(!fired) return;
-  const key = MODEL + '|' + ASSET + '|' + d.interval + '|' + d.candleTime + '|' + (MODEL==='lq' ? Q.signal : I.side);
+  const key = MODEL + '|' + ASSET + '|' + d.interval + '|' + d.candleTime + '|' + (MODEL==='lq' ? Q.signal : MODEL==='fade' ? F.signal : I.side);
   if(key === aiAutoKey) return;
   aiAutoKey = key;
   runAI(true);
@@ -1057,6 +1211,8 @@ $('assetSel').addEventListener('change', e=>{
   $('brandTitle').textContent = META[ASSET].title;
   $('brandSub').textContent = META[ASSET].sub;
   $('contract').value = META[ASSET].contract;
+  $('lqContract').value = META[ASSET].contract;
+  $('fdContract').value = META[ASSET].contract;
   last=null; lastTrade=null; $('aiOut').innerHTML='';
   guard(initChart,'initChart'); refresh(); guard(renderHist,'renderHist');
 });
@@ -1064,6 +1220,8 @@ $('intervalSel').addEventListener('change', ()=>{ $('aiOut').innerHTML=''; guard
 $('lot').addEventListener('input', riskCalc);
 $('lqLot').addEventListener('input', riskCalc);
 $('lqContract').addEventListener('input', riskCalc);
+$('fdLot').addEventListener('input', riskCalc);
+$('fdContract').addEventListener('input', riskCalc);
 $('contract').addEventListener('input', riskCalc);
 $('clearHist').addEventListener('click', ()=>{ if(confirm('ล้างประวัติทั้งหมดในเครื่องนี้?')){ saveHist([]); renderHist(); } });
 
@@ -1072,10 +1230,11 @@ const pct1 = v => v==null ? '—' : (v*100).toFixed(1)+'%';
 const rfmt = v => v==null ? '—' : (v>=0?'+':'')+v.toFixed(2)+'R';
 $('btBtn').addEventListener('click', async ()=>{
   const btn=$('btBtn'), out=$('btOut');
-  btn.disabled=true; out.textContent='กำลังรัน backtest ('+(MODEL==='lq'?'LQ Sniper':'Trigger')+') บน '+$('intervalSel').value+'…'+(MODEL==='lq'?' (ครั้งแรกดึงข้อมูลย้อนหลังลึก ๆ อาจใช้ ~1–2 นาที)':'');
+  const mName = MODEL==='lq'?'LQ Sniper':MODEL==='fade'?'MA200 Fade':'Trigger';
+  btn.disabled=true; out.textContent='กำลังรัน backtest ('+mName+') บน '+$('intervalSel').value+'…'+(MODEL!=='inst'?' (ครั้งแรกดึงข้อมูลย้อนหลังลึก ๆ อาจใช้ ~1–2 นาที)':'');
   try{
     const iv=$('intervalSel').value;
-    const j=await api('/api/backtest?mode='+(MODEL==='lq'?'lqsniper':'trigger')+'&asset='+ASSET+'&interval='+iv+'&bars=5000');
+    const j=await api('/api/backtest?mode='+(MODEL==='lq'?'lqsniper':MODEL==='fade'?'ma200fade':'trigger')+'&asset='+ASSET+'&interval='+iv+'&bars=5000');
     if(j.error){ out.innerHTML='<span style="color:var(--sell)">'+j.error+'</span>'; return; }
     const wr=j.winRate!=null?j.winRate:0, pf=j.profitFactor||0;
     const edge = j.expectancyR>0.1 && pf>=1.3;
@@ -1094,8 +1253,18 @@ $('btBtn').addEventListener('click', async ()=>{
     ];
     let html='<div style="font-family:var(--fd);font-size:20px;font-weight:800;color:'+col+';margin-bottom:4px;">'
       +(edge?'✅ มี edge เป็นบวก':j.expectancyR>0?'⚠️ บวกบาง ๆ':'❌ ติดลบในช่วงนี้')
-      +'  ·  ชนะ '+pct1(j.winRate)+'  ·  '+rfmt(j.expectancyR)+'/ไม้  ·  PF '+(pf?pf.toFixed(2):'—')+'</div>'
-      +'<div class="sub" style="margin-bottom:8px;">โมเดล Trigger (High-Confidence): แท่ง rejection ที่ระดับ + ADX≥18 + MA เรียงตัว ≥3/4 + RSI ยืนยันฝั่ง + ในเวลาเทรด + MACD หันทาง · SL พ้นโครงสร้าง · ปิดครึ่งที่ TP1 เลื่อน SL มา BE'
+      +'  ·  ชนะ '+pct1(j.winRate)+'  ·  '+rfmt(j.expectancyR)+'/ไม้  ·  PF '+(pf?pf.toFixed(2):'—')+'</div>';
+    if(MODEL==='fade'){
+      html+='<div class="sub" style="margin-bottom:8px;">โมเดล MA200 Fade (สวนเทรนด์คนส่วนใหญ่): เข้าเมื่อ setup ครบ + แท่งกลับตัว · ทุกช่วงเวลา · SL พ้นจุดสุด ±0.2×ATR · ปิดครึ่งที่ TP1 เลื่อน SL มา BE</div>';
+      html+='<div class="grid3">'+cells.map(([n,v])=>`<div class="cell"><div class="n">${n}</div><div class="x">${v}</div></div>`).join('')+'</div>';
+      html+='<div class="scroll"><table style="margin-top:12px;"><thead><tr><th>กลุ่ม</th><th>เทรด</th><th>Win</th><th>R/ไม้</th></tr></thead><tbody>'
+        +[...(j.bySetup||[]).map(x=>[x.setup,x]), ...(j.byDirection||[]).map(x=>[x.direction,x])].filter(([,x])=>x.trades>0)
+          .map(([k,x])=>`<tr><td>${k}</td><td>${x.trades}</td><td>${pct1(x.winRate)}</td><td>${rfmt(x.expectancyR)}</td></tr>`).join('')
+        +'</tbody></table></div>';
+      html+='<div class="sub faint" style="margin-top:8px;">* '+j.totalTrades+' เทรดใน 1 ช่วงตลาด — เป็นแนวโน้ม ไม่ใช่คำรับประกัน · '+(j.cached?'ผลจากแคช':'สด '+j.computeMs+'ms')+'</div>';
+      out.innerHTML=html; return;
+    }
+    html+='<div class="sub" style="margin-bottom:8px;">โมเดล Trigger (High-Confidence): แท่ง rejection ที่ระดับ + ADX≥18 + MA เรียงตัว ≥3/4 + RSI ยืนยันฝั่ง + ในเวลาเทรด + MACD หันทาง · SL พ้นโครงสร้าง · ปิดครึ่งที่ TP1 เลื่อน SL มา BE'
       + ((iv==='15min'||iv==='1h')?' · <b style="color:var(--sell)">⚠️ '+iv+' — ทดสอบหลายแบบแล้วยังติดลบ ไม่แนะนำ</b>'
          : iv==='30min' ? ' · <b style="color:var(--amber)">M30 — sample เล็ก (~3.5 เดือน) ยังไม่หนักแน่นเท่า H4</b>' : '')+'</div>';
     html+='<div class="sub faint" style="margin-bottom:10px;">ℹ️ โหมด High-Confidence (MA เรียงตัว ≥3/4 + RSI ยืนยันฝั่ง) เน้นความแม่น — win rate ~65% แลกกับความถี่ที่ลดลง (~0.7 ไม้/เดือน) · <b>PF &gt; 2 = ไม้ชนะใหญ่กว่าไม้แพ้มาก</b></div>';
@@ -1129,7 +1298,7 @@ $('aiBtn').addEventListener('click', ()=>runAI(false));
 /* ---------- boot ---------- */
 function boot(){
   applyModel();
-  if(MODEL==='lq') { const sel=$('intervalSel'); if(sel && sel.value==='4h') sel.value='15min'; }
+  if(MODEL==='lq') { const sel=$('intervalSel'); if(sel && (sel.value==='4h' || sel.value==='5min')) sel.value='15min'; }
   guard(renderHist,'renderHist');
   refresh();
   guard(initChart,'initChart');

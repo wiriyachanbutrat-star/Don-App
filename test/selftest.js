@@ -298,5 +298,55 @@ function check(name, cond, detail) {
   check('lq: bearish mirror → SELL, SL above entry, TP1 below', dn.signal === 'SELL' && dn.plan.sl > dn.plan.entry && dn.plan.tp1 < dn.plan.entry, JSON.stringify(dn.plan));
 }
 
+// ---- MA200 Fade (counter-crowd model) ---------------------------------------
+{
+  const { ma200Fade } = require('../lib/ma200fade');
+  const I = require('../lib/indicators');
+  const ts = i => `2024-03-01 ${String(8 + Math.floor(i / 12) % 12).padStart(2, '0')}:${String((i % 12) * 5).padStart(2, '0')}:00`;
+  const push = (arr, close) => {
+    const o = arr.length ? arr[arr.length - 1].close : close;
+    arr.push({ time: ts(arr.length), open: o, high: Math.max(o, close) + 0.6, low: Math.min(o, close) - 0.6, close });
+  };
+  const ema = arr => I.last(I.emaSeries(arr.map(c => c.close), 200));
+  // steady uptrend, price well above a rising EMA200
+  const base = [];
+  for (let i = 0; i < 280; i++) push(base, 2000 + i * 0.5 + 1.5 * Math.sin(i / 3));
+
+  // BOUNCE: the crowd dumps the dip into EMA200, a hammer holds it
+  const bull = base.slice();
+  const e0 = ema(bull), p0 = bull[bull.length - 1].close;
+  for (let i = 1; i <= 12; i++) push(bull, p0 - (p0 - (e0 + 2.5)) * (i / 12));
+  const e1 = ema(bull);
+  bull.push({ time: ts(bull.length), open: e1 + 3.0, high: e1 + 3.8, low: e1 - 1, close: e1 + 3.6 });
+  const b = ma200Fade({ candles: bull, sessionOK: true });
+  check('fade: dip into rising EMA200 + hammer → BOUNCE BUY', b.signal === 'BUY' && b.setup === 'BOUNCE', JSON.stringify(b.blockers));
+  check('fade: BOUNCE plan — SL below the touch, TP1 = 1.5R above', b.plan && b.plan.sl < b.bounce.extreme && Math.abs(b.plan.rr1 - 1.5) < 0.02 && b.plan.tp2 >= b.plan.tp1, JSON.stringify(b.plan));
+  check('fade: crowd read = LONG above EMA200', b.crowd === 'LONG' && b.distAtr > 0);
+  const off = ma200Fade({ candles: bull, sessionOK: false });
+  check('fade: fires at every hour by default (no session gate)', off.signal === 'BUY');
+  const gated = ma200Fade({ candles: bull, sessionOK: false, opts: { requireSession: true } });
+  check('fade: optional session gate → WAIT outside London/NY', gated.signal === 'WAIT' && gated.blockers.some(x => /นอกเวลา/.test(x)));
+  const K = 5000;
+  const mirror = bull.map(c => ({ ...c, open: K - c.open, close: K - c.close, high: K - c.low, low: K - c.high }));
+  const s = ma200Fade({ candles: mirror, sessionOK: true });
+  check('fade: mirrored series → BOUNCE SELL, SL above entry', s.signal === 'SELL' && s.setup === 'BOUNCE' && s.plan.sl > s.plan.entry && s.plan.tp1 < s.plan.entry, JSON.stringify(s.blockers));
+
+  // STRETCH: a spike far above EMA200 then a shooting star at the new high
+  const spike = base.slice();
+  let p = spike[spike.length - 1].close;
+  for (let i = 0; i < 12; i++) { p += 3; push(spike, p); }
+  spike.push({ time: ts(spike.length), open: p, high: p + 6, low: p - 0.3, close: p - 0.2 });
+  const st = ma200Fade({ candles: spike, sessionOK: true });
+  check('fade: STRETCH is detected but does not fire by default (backtest-negative)', st.stretch.ready && st.signal === 'WAIT' && st.blockers.some(x => /STRETCH/.test(x)), JSON.stringify(st.blockers));
+  const st2 = ma200Fade({ candles: spike, sessionOK: true, opts: { setups: ['STRETCH'] } });
+  check('fade: STRETCH enabled → SELL toward EMA200 (TP2 = EMA200)', st2.signal === 'SELL' && st2.setup === 'STRETCH' && st2.plan.sl > st2.plan.entry && Math.abs(st2.plan.tp2 - st2.ma200) < 0.01, JSON.stringify(st2.plan));
+  check('fade: short history → WAIT, no throw', ma200Fade({ candles: base.slice(0, 100) }).signal === 'WAIT');
+
+  const S = require('../lib/strategy');
+  const a5 = S.analyze({ assetKey: 'XAU', interval: '5min', entryCandles: bull, structureCandles: base, trendCandles: base });
+  const a15 = S.analyze({ assetKey: 'XAU', interval: '15min', entryCandles: bull, structureCandles: base, trendCandles: base });
+  check('strategy: payload carries ma200Fade with evidence (M5 / M15 both unproven)', a5.ma200Fade && a5.ma200Fade.evidence.level === 'none' && a15.ma200Fade.evidence.level === 'none' && /M5/.test(a5.ma200Fade.evidence.note));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
