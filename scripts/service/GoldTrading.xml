@@ -1,0 +1,19 @@
+<service>
+  <id>GoldTrading</id>
+  <name>Gold Trading System</name>
+  <description>Gold trading signal dashboard (D:\Gold, Node.js, port 3000), managed by WinSW.</description>
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>server.js</arguments>
+  <workingdirectory>D:\Gold</workingdirectory>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="5 sec"/>
+  <onfailure action="restart" delay="15 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>5 sec</stoptimeout>
+  <logpath>C:\ProgramData\GoldTradingService\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>
