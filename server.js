@@ -8,6 +8,7 @@ const nodemailer = require('nodemailer');
 const { ASSETS, VALID_INTERVALS, getAnalysis, getLongSeries, getHistory } = require('./lib/marketData');
 const { assetConfig, higherInterval, trendInterval } = require('./lib/strategy');
 const { getCommentary, MODEL: AI_MODEL } = require('./lib/aiCommentary');
+const { buildTfPlan } = require('./lib/tfPlan');
 const { runBacktest, runInstitutionalBacktest, runTriggerBacktest, runMeanReversionBacktest, runLqSniperBacktest, runMa200FadeBacktest } = require('./lib/backtest');
 
 const app = express();
@@ -17,6 +18,10 @@ app.use(express.json({ limit: '2mb' }));
 app.use(express.static(__dirname));
 
 app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'app.html'));
+});
+// The previous, detailed dashboard.
+app.get('/classic', (req, res) => {
   res.sendFile(path.join(__dirname, 'dashboard.html'));
 });
 
@@ -193,6 +198,33 @@ app.get('/api/mtf', async (req, res) => {
     console.error('/api/mtf', err.message);
     res.status(502).json({ error: 'ดึงข้อมูล multi-timeframe ไม่สำเร็จ: ' + err.message });
   }
+});
+
+// Plain-language plan per timeframe for the simple dashboard (app.html).
+// Sequential for the same rate-limit reason as /api/mtf; the 7 distinct raw
+// series (M5…W1) are shared across TFs by the raw-series cache.
+const PLAN_INTERVALS = ['5min', '15min', '30min', '1h', '4h', '1day'];
+
+app.get('/api/plan', async (req, res) => {
+  if (!process.env.TWELVE_DATA_API_KEY) {
+    return res.status(500).json({ error: 'ยังไม่ได้ตั้งค่า TWELVE_DATA_API_KEY บนเซิร์ฟเวอร์' });
+  }
+  const asset = pickAsset(req.query.asset);
+  const tfs = [];
+  let price = null, candleTime = null;
+  for (const interval of PLAN_INTERVALS) {
+    try {
+      const a = await getAnalysis(asset, interval);
+      tfs.push(buildTfPlan(a));
+      if (interval === '5min' || price == null) { price = a.price; candleTime = a.candleTime; }
+    } catch (e) {
+      tfs.push({ interval, ok: false, error: e.message });
+    }
+  }
+  if (!tfs.some(t => t.ok !== false)) {
+    return res.status(502).json({ error: 'ดึงข้อมูลราคาไม่สำเร็จ: ' + tfs[0].error });
+  }
+  res.json({ asset, assetLabel: ASSETS[asset].label, price, candleTime, generatedAt: new Date().toISOString(), tfs });
 });
 
 // ---------------------------------------------------------------------------

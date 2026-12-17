@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gold — แผนเทรดรายกรอบเวลา</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151c;
+    --panel-2: #181c25;
+    --line: #232836;
+    --text: #e8eaf0;
+    --muted: #8a91a3;
+    --faint: #5b6273;
+    --gold: #e6b84f;
+    --buy: #2fcf85;
+    --buy-bg: rgba(47, 207, 133, .12);
+    --sell: #ff5d6c;
+    --sell-bg: rgba(255, 93, 108, .12);
+    --wait: #f0a43a;
+    --wait-bg: rgba(240, 164, 58, .12);
+    --info: #6aa8ff;
+    --info-bg: rgba(106, 168, 255, .12);
+    --radius: 16px;
+    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: 'IBM Plex Sans Thai', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 20px 60px; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+  /* ---------- top bar ---------- */
+  .top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+  .brand .logo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #f6d27a, #b8862b); display: grid; place-items: center; color: #1a1305; font-weight: 800; font-size: 14px; }
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 6px 14px; border-radius: 9px; cursor: pointer; }
+  .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .spacer { flex: 1; }
+  .meta { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: inline-block; }
+  .dot.live { background: var(--buy); box-shadow: 0 0 0 4px rgba(47,207,133,.15); }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
+  .btn:hover { border-color: #384056; }
+
+  /* ---------- hero ---------- */
+  .hero { display: grid; grid-template-columns: 1.1fr 2fr; gap: 16px; margin-bottom: 22px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .price-card { padding: 20px 22px; }
+  .eyebrow { color: var(--muted); font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: .02em; }
+  .big-price { font-size: 44px; font-weight: 700; line-height: 1.1; margin: 6px 0 10px; color: var(--gold); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .chip b { color: var(--text); font-weight: 600; }
+  .summary { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .verdict { display: flex; align-items: flex-start; gap: 14px; }
+  .verdict .icon { flex: none; width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; font-weight: 800; }
+  .verdict h2 { margin: 0; font-size: 22px; line-height: 1.3; }
+  .verdict p { margin: 4px 0 0; color: var(--muted); }
+  .strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .strip a { text-decoration: none; color: inherit; background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s; }
+  .strip a:hover { border-color: #3a4258; }
+  .strip .tf { font-weight: 700; font-size: 13px; }
+  .strip .st { font-size: 12.5px; font-weight: 600; }
+
+  /* ---------- legend ---------- */
+  .section-h { display: flex; align-items: baseline; gap: 12px; margin: 6px 2px 12px; flex-wrap: wrap; }
+  .section-h h3 { margin: 0; font-size: 17px; }
+  .section-h span { color: var(--muted); font-size: 13px; }
+
+  /* ---------- TF cards ---------- */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .grid > *, .hero > *, .summary > *, .verdict > div { min-width: 0; }
+  .ladder .row.empty .name { color: var(--faint); font-style: italic; }
+  .ladder .row.empty .pin i { background: var(--line); }
+  .tf-card { display: flex; flex-direction: column; overflow: hidden; scroll-margin-top: 16px; }
+  .tf-card.hl { outline: 2px solid var(--gold); outline-offset: -1px; }
+  .tf-head { padding: 16px 18px 12px; display: flex; gap: 12px; align-items: flex-start; }
+  .tf-label { font-family: var(--mono); font-weight: 700; font-size: 20px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 4px 10px; flex: none; }
+  .tf-title { flex: 1; min-width: 0; }
+  .tf-title .style { font-weight: 700; font-size: 15.5px; }
+  .tf-title .hold { color: var(--muted); font-size: 12.5px; }
+  .ev { font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 7px; white-space: nowrap; cursor: help; flex: none; }
+  .ev.good { color: var(--buy); background: var(--buy-bg); }
+  .ev.weak { color: var(--wait); background: var(--wait-bg); }
+  .ev.none { color: var(--muted); background: var(--panel-2); }
+
+  .action { margin: 0 18px; border-radius: 13px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+  .action .tag { font-weight: 800; font-size: 15px; padding: 5px 12px; border-radius: 9px; flex: none; }
+  .action .line { font-weight: 600; font-size: 14.5px; line-height: 1.35; }
+  .a-buy  { background: var(--buy-bg); }  .a-buy .tag  { background: var(--buy);  color: #04220f; }
+  .a-sell { background: var(--sell-bg); } .a-sell .tag { background: var(--sell); color: #2a0408; }
+  .a-wait-buy  { background: var(--panel-2); } .a-wait-buy .tag  { color: var(--buy);  box-shadow: inset 0 0 0 1.5px var(--buy); }
+  .a-wait-sell { background: var(--panel-2); } .a-wait-sell .tag { color: var(--sell); box-shadow: inset 0 0 0 1.5px var(--sell); }
+  .a-idle { background: var(--panel-2); } .a-idle .tag { color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .a-info { background: var(--info-bg); } .a-info .tag { color: var(--info); box-shadow: inset 0 0 0 1.5px var(--info); }
+
+  .ctx { display: flex; gap: 8px; padding: 12px 18px 4px; flex-wrap: wrap; }
+
+  /* ladder */
+  .ladder { margin: 10px 18px 6px; position: relative; }
+  .ladder .row { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 8px 5px 0; position: relative; font-size: 13.5px; }
+  .ladder .row::before { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .ladder .row:first-child::before { top: 50%; }
+  .ladder .row:last-child::before { bottom: 50%; }
+  .ladder .k { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 12px; z-index: 1; }
+  .ladder .pin { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); flex: none; }
+  .ladder .pin i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+  .ladder .name { min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .ladder .px { text-align: right; font-size: 13.5px; }
+  .ladder .px small { display: block; color: var(--faint); font-size: 11px; }
+  .row.res .k { color: var(--sell); } .row.res .pin i { background: var(--sell); }
+  .row.sup .k { color: var(--buy); }  .row.sup .pin i { background: var(--buy); }
+  .row.now { background: linear-gradient(90deg, rgba(230,184,79,.14), transparent 85%); border-radius: 9px; margin: 3px 0; }
+  .row.now .k, .row.now .px { color: var(--gold); }
+  .row.now .pin i { background: var(--gold); width: 10px; height: 10px; box-shadow: 0 0 0 4px rgba(230,184,79,.22); }
+  .row.now .name { color: var(--text); font-weight: 600; }
+  .row.plan .k { color: var(--info); } .row.plan .pin { background: var(--info); } .row.plan .pin i { background: var(--panel); width: 6px; height: 6px; }
+  .row.plan .name { color: var(--text); }
+  .row.sl .k { color: var(--sell); } .row.sl .pin { background: var(--sell); }
+  .row.tp .k { color: var(--buy); }  .row.tp .pin { background: var(--buy); }
+  .row.wait .k { color: var(--wait); } .row.wait .pin { background: var(--wait); }
+  .str { color: var(--gold); font-size: 10px; letter-spacing: 1px; margin-left: 4px; }
+
+  .trade-box { margin: 6px 18px 4px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .trade-box div { background: var(--panel-2); border-radius: 10px; padding: 7px 9px; }
+  .trade-box .l { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .trade-box .v { font-size: 14px; font-weight: 700; }
+
+  .prog { margin: 10px 18px 0; }
+  .prog .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-top: 5px; }
+  .prog .bar i { display: block; height: 100%; border-radius: 99px; background: var(--gold); }
+  .prog .t { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+
+  details { margin: 10px 18px 0; border-top: 1px solid var(--line); padding-top: 8px; }
+  details:last-child { margin-bottom: 14px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: '›'; font-size: 16px; transition: transform .15s; display: inline-block; width: 10px; }
+  details[open] summary::before { transform: rotate(90deg); }
+  details ul { margin: 6px 0 4px; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  details p { margin: 6px 0 4px; color: var(--muted); font-size: 13px; }
+  .tf-foot { margin-top: auto; }
+
+  .note { color: var(--faint); font-size: 12.5px; margin-top: 26px; line-height: 1.7; }
+  .note b { color: var(--muted); }
+
+  /* states */
+  .skeleton { background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%); background-size: 200% 100%; animation: sh 1.4s infinite; border-radius: var(--radius); min-height: 380px; border: 1px solid var(--line); }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .err { padding: 18px 20px; border: 1px solid rgba(255,93,108,.35); background: var(--sell-bg); border-radius: var(--radius); margin-bottom: 16px; }
+
+  @media (max-width: 1080px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .hero { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 680px) {
+    .wrap { padding: 14px 12px 40px; }
+    .grid { grid-template-columns: 1fr; }
+    .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .top .spacer { display: none; }
+    .meta { width: 100%; }
+    .trade-box { grid-template-columns: repeat(2, 1fr); }
+    .section-h h3 { font-size: 15.5px; }
+    .big-price { font-size: 36px; }
+    .meta .upd { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand"><div class="logo">Au</div>แผนเทรดรายกรอบเวลา</div>
+    <div class="seg" id="assetSeg">
+      <button data-a="XAU" class="on">ทองคำ</button>
+      <button data-a="BTC">บิตคอยน์</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="meta">
+      <span class="dot" id="liveDot"></span>
+      <span class="upd" id="updated">กำลังโหลด…</span>
+      <button class="btn" id="refreshBtn">รีเฟรช</button>
+      <a class="btn" href="/classic">หน้าละเอียด (เดิม)</a>
+    </div>
+  </div>
+
+  <div id="err"></div>
+
+  <div class="hero">
+    <div class="card price-card">
+      <div class="eyebrow" id="assetName">ทองคำ (XAU/USD)</div>
+      <div class="big-price num" id="price">—</div>
+      <div class="chips" id="heroChips"></div>
+    </div>
+    <div class="card summary">
+      <div class="verdict" id="verdict">
+        <div class="icon" style="background:var(--panel-2)">…</div>
+        <div><h2>กำลังวิเคราะห์ทุกกรอบเวลา</h2><p>ครั้งแรกอาจใช้เวลาราว 10–60 วินาที (ดึงข้อมูล 7 กรอบเวลา)</p></div>
+      </div>
+      <div class="strip" id="strip"></div>
+    </div>
+  </div>
+
+  <div class="section-h">
+    <h3>แต่ละกรอบเวลา เทรดแบบไหน · แนวรับ–แนวต้าน · ราคาเข้า</h3>
+    <span>ป้ายมุมขวาบน = หลักฐานจาก backtest ว่ากรอบนั้นทำกำไรได้จริงแค่ไหน</span>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+  </div>
+
+  <div class="note">
+    <b>อ่านบันไดราคายังไง:</b> แถว <span style="color:var(--sell)">แดง</span> = แนวต้าน (เหนือราคา) ·
+    <span style="color:var(--buy)">เขียว</span> = แนวรับ (ใต้ราคา) · <span style="color:var(--gold)">ทอง</span> = ราคาตอนนี้ ·
+    <span style="color:var(--wait)">ส้ม</span> = จุดที่ควรรอ · <span style="color:var(--info)">ฟ้า</span> = จุดเข้า ·
+    ★ = แนวที่หลายเครื่องมือชี้ตรงกัน (แข็งแรงกว่า) · ตัวเลขเล็กใต้ราคา = ห่างจากราคาตอนนี้<br>
+    ระบบคำนวณจากกฎล้วน (ไม่ใช่ AI) อัปเดตอัตโนมัติทุก 1 นาที (ข้อมูลราคาแคช 5 นาที) ·
+    ไม่ใช่คำแนะนำการลงทุน — ผลย้อนหลังไม่รับประกันอนาคต ตั้ง SL ทุกไม้
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let asset = localStorage.getItem('plan.asset') || 'XAU';
+  let data = null, loading = false;
+
+  const EV = {
+    good: { t: 'หลักฐานดี', c: 'good' },
+    weak: { t: 'หลักฐานบาง', c: 'weak' },
+    none: { t: 'ยังไม่มี edge', c: 'none' },
+  };
+  const dec = () => (asset === 'BTC' ? 0 : 2);
+  const fmt = v => (v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: dec(), maximumFractionDigits: dec() }));
+  const diff = (v, p) => {
+    if (v == null || p == null) return '';
+    const d = v - p;
+    return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toLocaleString('en-US', { minimumFractionDigits: dec(), maximumFractionDigits: dec() });
+  };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const sideTh = s => (s === 'BUY' ? 'ซื้อ' : s === 'SELL' ? 'ขาย' : '');
+  const dirColor = d => (d === 'UP' ? 'var(--buy)' : d === 'DOWN' ? 'var(--sell)' : 'var(--muted)');
+
+  function actionInfo(t) {
+    if (t.action === 'BUY')  return { cls: 'a-buy',  tag: 'ซื้อ',  short: 'ซื้อ', col: 'var(--buy)' };
+    if (t.action === 'SELL') return { cls: 'a-sell', tag: 'ขาย',  short: 'ขาย', col: 'var(--sell)' };
+    if (t.model === 'context') return { cls: 'a-info', tag: 'ภาพใหญ่', short: t.trend.dir === 'UP' || t.structure.dir === 'UP' ? 'ขาขึ้น' : t.structure.dir === 'DOWN' ? 'ขาลง' : 'ไม่ชัด', col: 'var(--info)' };
+    if (t.action === 'NONE') return { cls: 'a-idle', tag: 'ดูเฉยๆ', short: t.side ? 'เอียง' + (t.side === 'BUY' ? 'ขึ้น' : 'ลง') : 'ไม่ชัด', col: 'var(--muted)' };
+    if (t.side === 'BUY')  return { cls: 'a-wait-buy',  tag: 'รอซื้อ', short: 'รอซื้อ', col: 'var(--buy)' };
+    if (t.side === 'SELL') return { cls: 'a-wait-sell', tag: 'รอขาย', short: 'รอขาย', col: 'var(--sell)' };
+    return { cls: 'a-idle', tag: 'รอ', short: 'รอ', col: 'var(--muted)' };
+  }
+
+  function sessionChip() {
+    if (asset !== 'XAU') return '<span class="chip">ตลาดเปิด <b>24 ชม.</b></span>';
+    const h = new Date().getUTCHours();
+    const open = h >= 7 && h < 21;
+    return `<span class="chip"><span class="dot ${open ? 'live' : ''}"></span>${open ? 'ช่วงเทรด London/NY <b>เปิด</b>' : 'นอกช่วงเทรด (เปิด 14:00–04:00 น. ไทย)'}</span>`;
+  }
+
+  // ---------- hero ----------
+  function renderHero() {
+    $('assetName').textContent = data.assetLabel;
+    $('price').textContent = fmt(data.price);
+    const byTf = Object.fromEntries(data.tfs.filter(t => t.ok !== false).map(t => [t.interval, t]));
+    const d1 = byTf['1day'], h4 = byTf['4h'];
+    const chips = [];
+    if (d1) chips.push(`<span class="chip">D1 <b style="color:${dirColor(d1.structure.dir)}">${esc(d1.structure.word)}</b></span>`);
+    if (h4) chips.push(`<span class="chip">H4 เทรนด์ <b style="color:${dirColor(h4.trend.dir)}">${esc(h4.trend.word)}</b></span>`);
+    chips.push(sessionChip());
+    $('heroChips').innerHTML = chips.join('');
+
+    // Verdict: any live signal? Prefer the TF with the best evidence.
+    const rank = { good: 0, weak: 1, none: 2 };
+    const live = data.tfs.filter(t => t.action === 'BUY' || t.action === 'SELL').sort((a, b) => rank[a.evidence.level] - rank[b.evidence.level]);
+    const v = $('verdict');
+    if (live.length) {
+      const t = live[0];
+      const col = t.action === 'BUY' ? 'var(--buy)' : 'var(--sell)';
+      const bg = t.action === 'BUY' ? 'var(--buy-bg)' : 'var(--sell-bg)';
+      const warn = t.evidence.level === 'none' ? ' · กรอบนี้ยังไม่พบ edge ระวัง' : t.evidence.level === 'weak' ? ' · หลักฐานยังบาง ลดขนาดไม้' : '';
+      v.innerHTML = `<div class="icon" style="background:${bg};color:${col}">${t.action === 'BUY' ? '↑' : '↓'}</div>
+        <div><h2>มีสัญญาณ<span style="color:${col}">${sideTh(t.action)}</span> บน ${esc(t.label)} — ${esc(t.style)}</h2>
+        <p>เข้า ${fmt(t.trade && t.trade.entry)} · SL ${fmt(t.trade && t.trade.sl)} · TP ${fmt(t.trade && t.trade.tp1)}${warn}</p></div>`;
+    } else {
+      const big = h4 && h4.side ? h4.side : d1 && d1.side;
+      const waiting = data.tfs.filter(t => t.action === 'WAIT' && t.side && t.evidence.level !== 'none');
+      const where = waiting.map(t => `${t.label} รอ${sideTh(t.side)}${t.waitAt ? ' แถว ' + fmt(t.waitAt.price) : ''}`).join(' · ');
+      v.innerHTML = `<div class="icon" style="background:var(--wait-bg);color:var(--wait)">⏸</div>
+        <div><h2>ตอนนี้ยังไม่มีจุดเข้า — ${big ? 'ภาพใหญ่เอียง<span style="color:' + (big === 'BUY' ? 'var(--buy)' : 'var(--sell)') + '">' + (big === 'BUY' ? 'ขึ้น' : 'ลง') + '</span> รอเล่นฝั่ง' + sideTh(big) : 'ภาพใหญ่ยังไม่ชัด อยู่เฉยๆ ดีที่สุด'}</h2>
+        <p>${where ? esc(where) : 'ยังไม่มีกรอบที่เข้าใกล้เงื่อนไข'}</p></div>`;
+    }
+
+    $('strip').innerHTML = data.tfs.map(t => {
+      if (t.ok === false) return `<a href="#tf-${t.interval}"><span class="tf">${t.interval}</span><span class="st" style="color:var(--muted)">โหลดไม่ได้</span></a>`;
+      const a = actionInfo(t);
+      return `<a href="#tf-${t.interval}" data-tf="${t.interval}"><span class="tf">${esc(t.label)}</span><span class="st" style="color:${a.col}">${esc(a.short)}</span></a>`;
+    }).join('');
+    $('strip').querySelectorAll('a[data-tf]').forEach(a => a.addEventListener('click', () => {
+      const el = document.getElementById('tf-' + a.dataset.tf);
+      if (!el) return;
+      el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 1600);
+    }));
+  }
+
+  // ---------- one TF card ----------
+  function ladder(t) {
+    const p = t.price;
+    const rows = [];
+    t.levels.resistance.forEach((l, i) => rows.push({ cls: 'res', k: 'R' + (i + 1), name: l.name, price: l.price, str: l.strength }));
+    t.levels.support.forEach((l, i) => rows.push({ cls: 'sup', k: 'S' + (i + 1), name: l.name, price: l.price, str: l.strength }));
+    if (t.trade) {
+      rows.push({ cls: 'plan', k: 'เข้า', name: 'ราคาเข้า', price: t.trade.entry });
+      rows.push({ cls: 'sl', k: 'SL', name: 'ตัดขาดทุน', price: t.trade.sl });
+      rows.push({ cls: 'tp', k: 'TP1', name: 'ทำกำไร 1', price: t.trade.tp1 });
+      if (t.trade.tp2 != null) rows.push({ cls: 'tp', k: 'TP2', name: 'ทำกำไร 2', price: t.trade.tp2 });
+    } else if (t.waitAt && t.model !== 'context') {
+      rows.push({ cls: 'wait', k: 'รอ', name: t.waitAt.label, price: t.waitAt.price });
+    }
+    const filtered = rows.filter(r => r.price != null && isFinite(r.price));
+    filtered.push({ cls: 'now', k: 'ตอนนี้', name: 'ราคาปัจจุบัน', price: p, now: true });
+    filtered.sort((a, b) => b.price - a.price || (a.now ? -1 : 1));
+    // Say so when one side has no level, instead of leaving it blank.
+    if (!t.levels.resistance.length) filtered.unshift({ cls: 'empty', k: 'R', name: 'ไม่มีแนวต้านใกล้ — ราคาอยู่ที่จุดสูงใหม่', price: null, blank: true });
+    if (!t.levels.support.length) filtered.push({ cls: 'empty', k: 'S', name: 'ไม่มีแนวรับใกล้ — ราคาอยู่ที่จุดต่ำใหม่', price: null, blank: true });
+    return `<div class="ladder">${filtered.map(r => `
+      <div class="row ${r.cls}">
+        <div class="k"><span class="pin"><i></i></span>${esc(r.k)}</div>
+        <div class="name" title="${esc(r.name)}">${esc(r.name)}${r.str >= 2 ? `<span class="str">${'★'.repeat(r.str - 1)}</span>` : ''}</div>
+        <div class="px num">${r.blank ? '' : fmt(r.price)}${r.now || r.blank ? '' : `<small>${diff(r.price, p)}</small>`}</div>
+      </div>`).join('')}</div>`;
+  }
+
+  function card(t) {
+    if (t.ok === false) {
+      return `<div class="card tf-card" id="tf-${t.interval}"><div class="tf-head"><div class="tf-label">${esc(t.interval)}</div>
+        <div class="tf-title"><div class="style">โหลดข้อมูลไม่สำเร็จ</div><div class="hold">${esc(t.error)}</div></div></div></div>`;
+    }
+    const a = actionInfo(t);
+    const ev = EV[t.evidence.level] || EV.none;
+    const trade = t.trade ? `<div class="trade-box">
+        <div><div class="l">เข้า</div><div class="v num">${fmt(t.trade.entry)}</div></div>
+        <div><div class="l" style="color:var(--sell)">SL</div><div class="v num">${fmt(t.trade.sl)}</div></div>
+        <div><div class="l" style="color:var(--buy)">TP1</div><div class="v num">${fmt(t.trade.tp1)}</div></div>
+        <div><div class="l">R:R</div><div class="v num">${t.trade.rr != null ? '1:' + Number(t.trade.rr).toFixed(1) : '—'}</div></div>
+      </div>` : '';
+    let prog = '';
+    if (t.progress && t.action !== 'BUY' && t.action !== 'SELL') {
+      const pct = Math.max(0, Math.min(100, (t.progress.have / t.progress.need) * 100));
+      prog = `<div class="prog"><div class="t"><span>ความพร้อมของ setup (${esc(t.progress.label)})</span>
+        <span class="num">${t.progress.pct ? Math.round(t.progress.have) + '/100' : t.progress.have + '/' + t.progress.need}</span></div>
+        <div class="bar"><i style="width:${pct}%"></i></div></div>`;
+    }
+    const todo = t.todo && t.todo.length && t.action !== 'BUY' && t.action !== 'SELL'
+      ? `<details><summary>ยังขาดอะไรบ้าง</summary><ul>${t.todo.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
+    return `<div class="card tf-card" id="tf-${t.interval}">
+      <div class="tf-head">
+        <div class="tf-label">${esc(t.label)}</div>
+        <div class="tf-title"><div class="style">${esc(t.style)}</div>${t.hold && t.hold !== '—' ? `<div class="hold">${esc(t.hold)}</div>` : ''}</div>
+        <span class="ev ${ev.c}" title="${esc(t.evidence.note)}">${ev.t}</span>
+      </div>
+      <div class="action ${a.cls}"><span class="tag">${esc(a.tag)}</span><span class="line">${esc(t.headline)}</span></div>
+      <div class="ctx">
+        <span class="chip">เทรนด์ ${esc(tfName(t.trend.tf))} <b style="color:${dirColor(t.trend.dir)}">${esc(t.trend.word)}</b></span>
+        <span class="chip">โครงสร้าง ${esc(tfName(t.structure.tf))} <b style="color:${dirColor(t.structure.dir)}">${esc(t.structure.word)}</b></span>
+        ${t.rsi != null ? `<span class="chip">RSI <b>${t.rsi}</b></span>` : ''}
+      </div>
+      ${trade}
+      ${ladder(t)}
+      <div class="tf-foot">
+        ${prog}
+        ${todo}
+        <details><summary>เทรดแบบนี้ยังไง</summary><p>${esc(t.how)}</p><p style="color:var(--faint)">${esc(t.evidence.note)}</p></details>
+      </div>
+    </div>`;
+  }
+  const TFN = { '5min': 'M5', '15min': 'M15', '30min': 'M30', '1h': 'H1', '4h': 'H4', '1day': 'D1', '1week': 'W1' };
+  const tfName = tf => TFN[tf] || tf || '';
+
+  function render() {
+    renderHero();
+    $('grid').innerHTML = data.tfs.map(card).join('');
+    const t = new Date(data.generatedAt);
+    $('updated').textContent = 'อัปเดต ' + t.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+    $('liveDot').className = 'dot live';
+  }
+
+  async function load() {
+    if (loading) return;
+    loading = true;
+    $('refreshBtn').textContent = 'กำลังโหลด…';
+    try {
+      const r = await fetch('/api/plan?asset=' + asset);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.statusText);
+      data = j;
+      $('err').innerHTML = '';
+      render();
+    } catch (e) {
+      $('err').innerHTML = `<div class="err">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)} — จะลองใหม่อัตโนมัติ</div>`;
+      $('liveDot').className = 'dot';
+    } finally {
+      loading = false;
+      $('refreshBtn').textContent = 'รีเฟรช';
+    }
+  }
+
+  $('assetSeg').querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', b.dataset.a === asset);
+    b.addEventListener('click', () => {
+      if (b.dataset.a === asset) return;
+      asset = b.dataset.a;
+      localStorage.setItem('plan.asset', asset);
+      $('assetSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      $('grid').innerHTML = '<div class="skeleton"></div>'.repeat(6);
+      $('price').textContent = '—';
+      load();
+    });
+  });
+  $('refreshBtn').addEventListener('click', load);
+  load();
+  setInterval(load, 60 * 1000);
+})();
+</script>
+</body>
+</html>
