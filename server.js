@@ -204,6 +204,7 @@ app.get('/api/mtf', async (req, res) => {
 // Sequential for the same rate-limit reason as /api/mtf; the 7 distinct raw
 // series (M5…W1) are shared across TFs by the raw-series cache.
 const PLAN_INTERVALS = ['5min', '15min', '30min', '1h', '4h', '1day'];
+const lastGoodPlan = new Map();
 
 app.get('/api/plan', async (req, res) => {
   if (!process.env.TWELVE_DATA_API_KEY) {
@@ -215,10 +216,20 @@ app.get('/api/plan', async (req, res) => {
   for (const interval of PLAN_INTERVALS) {
     try {
       const a = await getAnalysis(asset, interval);
-      tfs.push(buildTfPlan(a));
+      const plan = buildTfPlan(a);
+      lastGoodPlan.set(`${asset}:${interval}`, { time: Date.now(), plan });
+      tfs.push(plan);
       if (interval === '5min' || price == null) { price = a.price; candleTime = a.candleTime; }
     } catch (e) {
-      tfs.push({ interval, ok: false, error: e.message });
+      // Out of Twelve Data quota (shared 8/min): show the last good plan,
+      // marked stale, rather than an empty card.
+      const prev = lastGoodPlan.get(`${asset}:${interval}`);
+      if (prev) {
+        tfs.push({ ...prev.plan, stale: true, staleMinutes: Math.round((Date.now() - prev.time) / 60000) });
+        if (price == null) price = prev.plan.price;
+      } else {
+        tfs.push({ interval, ok: false, quota: /credits|minute|limit/i.test(e.message), error: e.message });
+      }
     }
   }
   if (!tfs.some(t => t.ok !== false)) {

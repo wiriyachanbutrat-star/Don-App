@@ -9,22 +9,24 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #0b0d12;
-    --panel: #12151c;
-    --panel-2: #181c25;
-    --line: #232836;
-    --text: #e8eaf0;
-    --muted: #8a91a3;
-    --faint: #5b6273;
-    --gold: #e6b84f;
-    --buy: #2fcf85;
-    --buy-bg: rgba(47, 207, 133, .12);
-    --sell: #ff5d6c;
-    --sell-bg: rgba(255, 93, 108, .12);
-    --wait: #f0a43a;
-    --wait-bg: rgba(240, 164, 58, .12);
-    --info: #6aa8ff;
-    --info-bg: rgba(106, 168, 255, .12);
+    color-scheme: light;
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --panel-2: #f3f5f8;
+    --line: #e2e6ec;
+    --text: #1c2330;
+    --muted: #5a6375;
+    --faint: #8a92a3;
+    --gold: #a8720a;
+    --buy: #119a4f;
+    --buy-bg: #e8f6ee;
+    --sell: #d63447;
+    --sell-bg: #fdecee;
+    --wait: #c26d00;
+    --wait-bg: #fff3e0;
+    --info: #2a66d4;
+    --info-bg: #eaf1fd;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 2px 8px rgba(16, 24, 40, .04);
     --radius: 16px;
     --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
   }
@@ -32,7 +34,7 @@
   html, body { margin: 0; background: var(--bg); color: var(--text); }
   body {
     font-family: 'IBM Plex Sans Thai', system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+    font-size: 15.5px; line-height: 1.6; -webkit-font-smoothing: antialiased;
   }
   .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 20px 60px; }
   .num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -43,20 +45,20 @@
   .brand .logo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #f6d27a, #b8862b); display: grid; place-items: center; color: #1a1305; font-weight: 800; font-size: 14px; }
   .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
   .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 6px 14px; border-radius: 9px; cursor: pointer; }
-  .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .seg button.on { background: var(--text); color: #fff; }
   .spacer { flex: 1; }
   .meta { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 10px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: inline-block; }
-  .dot.live { background: var(--buy); box-shadow: 0 0 0 4px rgba(47,207,133,.15); }
+  .dot.live { background: var(--buy); box-shadow: 0 0 0 4px rgba(17,154,79,.15); }
   .btn { border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
-  .btn:hover { border-color: #384056; }
+  .btn:hover { border-color: #c5ccd8; background: var(--panel-2); }
 
   /* ---------- hero ---------- */
   .hero { display: grid; grid-template-columns: 1.1fr 2fr; gap: 16px; margin-bottom: 22px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
   .price-card { padding: 20px 22px; }
   .eyebrow { color: var(--muted); font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: .02em; }
-  .big-price { font-size: 44px; font-weight: 700; line-height: 1.1; margin: 6px 0 10px; color: var(--gold); }
+  .big-price { font-size: 46px; font-weight: 700; line-height: 1.1; margin: 6px 0 10px; color: var(--text); }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
   .chip b { color: var(--text); font-weight: 600; }
@@ -67,7 +69,7 @@
   .verdict p { margin: 4px 0 0; color: var(--muted); }
   .strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .strip a { text-decoration: none; color: inherit; background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s; }
-  .strip a:hover { border-color: #3a4258; }
+  .strip a:hover { border-color: #c5ccd8; background: #fff; }
   .strip .tf { font-weight: 700; font-size: 13px; }
   .strip .st { font-size: 12.5px; font-weight: 600; }
 
@@ -96,8 +98,8 @@
   .action { margin: 0 18px; border-radius: 13px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
   .action .tag { font-weight: 800; font-size: 15px; padding: 5px 12px; border-radius: 9px; flex: none; }
   .action .line { font-weight: 600; font-size: 14.5px; line-height: 1.35; }
-  .a-buy  { background: var(--buy-bg); }  .a-buy .tag  { background: var(--buy);  color: #04220f; }
-  .a-sell { background: var(--sell-bg); } .a-sell .tag { background: var(--sell); color: #2a0408; }
+  .a-buy  { background: var(--buy-bg); }  .a-buy .tag  { background: var(--buy);  color: #fff; }
+  .a-sell { background: var(--sell-bg); } .a-sell .tag { background: var(--sell); color: #fff; }
   .a-wait-buy  { background: var(--panel-2); } .a-wait-buy .tag  { color: var(--buy);  box-shadow: inset 0 0 0 1.5px var(--buy); }
   .a-wait-sell { background: var(--panel-2); } .a-wait-sell .tag { color: var(--sell); box-shadow: inset 0 0 0 1.5px var(--sell); }
   .a-idle { background: var(--panel-2); } .a-idle .tag { color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
@@ -119,9 +121,9 @@
   .ladder .px small { display: block; color: var(--faint); font-size: 11px; }
   .row.res .k { color: var(--sell); } .row.res .pin i { background: var(--sell); }
   .row.sup .k { color: var(--buy); }  .row.sup .pin i { background: var(--buy); }
-  .row.now { background: linear-gradient(90deg, rgba(230,184,79,.14), transparent 85%); border-radius: 9px; margin: 3px 0; }
+  .row.now { background: linear-gradient(90deg, #fff6df, rgba(255,246,223,0) 90%); border-radius: 9px; margin: 3px 0; }
   .row.now .k, .row.now .px { color: var(--gold); }
-  .row.now .pin i { background: var(--gold); width: 10px; height: 10px; box-shadow: 0 0 0 4px rgba(230,184,79,.22); }
+  .row.now .pin i { background: var(--gold); width: 10px; height: 10px; box-shadow: 0 0 0 4px rgba(168,114,10,.18); }
   .row.now .name { color: var(--text); font-weight: 600; }
   .row.plan .k { color: var(--info); } .row.plan .pin { background: var(--info); } .row.plan .pin i { background: var(--panel); width: 6px; height: 6px; }
   .row.plan .name { color: var(--text); }
@@ -150,13 +152,17 @@
   details p { margin: 6px 0 4px; color: var(--muted); font-size: 13px; }
   .tf-foot { margin-top: auto; }
 
+  .stale { margin: -4px 18px 10px; font-size: 12px; color: var(--wait); }
+  .waiting { margin: 6px 18px 18px; padding: 22px; border-radius: 12px; background: var(--panel-2); color: var(--muted); font-size: 13.5px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--gold); animation: rot .9s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
   .note { color: var(--faint); font-size: 12.5px; margin-top: 26px; line-height: 1.7; }
   .note b { color: var(--muted); }
 
   /* states */
   .skeleton { background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%); background-size: 200% 100%; animation: sh 1.4s infinite; border-radius: var(--radius); min-height: 380px; border: 1px solid var(--line); }
   @keyframes sh { to { background-position: -200% 0; } }
-  .err { padding: 18px 20px; border: 1px solid rgba(255,93,108,.35); background: var(--sell-bg); border-radius: var(--radius); margin-bottom: 16px; }
+  .err { padding: 18px 20px; border: 1px solid #f3b5bd; color: var(--sell); background: var(--sell-bg); border-radius: var(--radius); margin-bottom: 16px; }
 
   @media (max-width: 1080px) {
     .grid { grid-template-columns: repeat(2, 1fr); }
@@ -303,7 +309,7 @@
     }
 
     $('strip').innerHTML = data.tfs.map(t => {
-      if (t.ok === false) return `<a href="#tf-${t.interval}"><span class="tf">${t.interval}</span><span class="st" style="color:var(--muted)">โหลดไม่ได้</span></a>`;
+      if (t.ok === false) return `<a href="#tf-${t.interval}"><span class="tf">${tfName(t.interval)}</span><span class="st" style="color:var(--faint)">รอข้อมูล…</span></a>`;
       const a = actionInfo(t);
       return `<a href="#tf-${t.interval}" data-tf="${t.interval}"><span class="tf">${esc(t.label)}</span><span class="st" style="color:${a.col}">${esc(a.short)}</span></a>`;
     }).join('');
@@ -344,8 +350,12 @@
 
   function card(t) {
     if (t.ok === false) {
-      return `<div class="card tf-card" id="tf-${t.interval}"><div class="tf-head"><div class="tf-label">${esc(t.interval)}</div>
-        <div class="tf-title"><div class="style">โหลดข้อมูลไม่สำเร็จ</div><div class="hold">${esc(t.error)}</div></div></div></div>`;
+      const msg = t.quota
+        ? 'ใช้โควต้าดึงราคาครบแล้วในนาทีนี้ — ระบบจะลองใหม่เองใน 30 วินาที'
+        : 'ดึงข้อมูลไม่สำเร็จ — ระบบจะลองใหม่เองใน 30 วินาที';
+      return `<div class="card tf-card" id="tf-${t.interval}"><div class="tf-head"><div class="tf-label">${esc(tfName(t.interval))}</div>
+        <div class="tf-title"><div class="style">กำลังรอข้อมูล</div><div class="hold">${msg}</div></div></div>
+        <div class="waiting"><span class="spin"></span>รอสักครู่…</div></div>`;
     }
     const a = actionInfo(t);
     const ev = EV[t.evidence.level] || EV.none;
@@ -370,6 +380,7 @@
         <div class="tf-title"><div class="style">${esc(t.style)}</div>${t.hold && t.hold !== '—' ? `<div class="hold">${esc(t.hold)}</div>` : ''}</div>
         <span class="ev ${ev.c}" title="${esc(t.evidence.note)}">${ev.t}</span>
       </div>
+      ${t.stale ? `<div class="stale">ข้อมูลเมื่อ ${t.staleMinutes != null ? t.staleMinutes + ' นาทีก่อน' : 'รอบก่อน'} · กำลังรออัปเดต</div>` : ''}
       <div class="action ${a.cls}"><span class="tag">${esc(a.tag)}</span><span class="line">${esc(t.headline)}</span></div>
       <div class="ctx">
         <span class="chip">เทรนด์ ${esc(tfName(t.trend.tf))} <b style="color:${dirColor(t.trend.dir)}">${esc(t.trend.word)}</b></span>
@@ -408,7 +419,8 @@
       $('err').innerHTML = '';
       render();
     } catch (e) {
-      $('err').innerHTML = `<div class="err">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)} — จะลองใหม่อัตโนมัติ</div>`;
+      const quota = /credits|minute|limit/i.test(e.message);
+      $('err').innerHTML = `<div class="err">${quota ? 'ใช้โควต้าดึงราคาครบแล้วในนาทีนี้' : 'โหลดข้อมูลไม่สำเร็จ'} — ระบบจะลองใหม่เองใน 30 วินาที</div>`;
       $('liveDot').className = 'dot';
     } finally {
       loading = false;
@@ -430,7 +442,13 @@
   });
   $('refreshBtn').addEventListener('click', load);
   load();
-  setInterval(load, 60 * 1000);
+  // Every minute normally; every 30 s while a timeframe is missing.
+  let ticks = 0;
+  setInterval(() => {
+    ticks++;
+    const missing = !data || data.tfs.some(t => t.ok === false);
+    if (missing || ticks % 2 === 0) load();
+  }, 30 * 1000);
 })();
 </script>
 </body>
