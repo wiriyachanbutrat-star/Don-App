@@ -235,7 +235,9 @@ app.get('/api/plan', async (req, res) => {
   if (!tfs.some(t => t.ok !== false)) {
     return res.status(502).json({ error: 'ดึงข้อมูลราคาไม่สำเร็จ: ' + tfs[0].error });
   }
-  res.json({ asset, assetLabel: ASSETS[asset].label, price, candleTime, generatedAt: new Date().toISOString(), tfs });
+  // dataAt: when the headline price (M5, else the first TF that loaded) was fetched.
+  const head = tfs.find(t => t.interval === '5min' && t.dataAt) || tfs.find(t => t.dataAt);
+  res.json({ asset, assetLabel: ASSETS[asset].label, price, candleTime, dataAt: head ? head.dataAt : null, generatedAt: new Date().toISOString(), tfs });
 });
 
 // ---------------------------------------------------------------------------

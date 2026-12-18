@@ -56,9 +56,22 @@
   /* ---------- hero ---------- */
   .hero { display: grid; grid-template-columns: 1.1fr 2fr; gap: 16px; margin-bottom: 22px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-  .price-card { padding: 20px 22px; }
+  .price-card { padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+  .live-tag { color: var(--buy); font-weight: 600; }
+  .tvq { min-height: 70px; margin: -4px -6px 0; }
+  .sys { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 9px 12px; }
+  .sys-l { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .sys-r { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .sys-p { font-size: 20px; font-weight: 700; }
+  .age { font-size: 12px; color: var(--muted); }
+  .age.old { color: var(--wait); font-weight: 600; }
+  .lot { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px 4px 3px 10px; }
+  .lot input { width: 64px; border: 0; background: var(--panel-2); border-radius: 7px; padding: 4px 6px; font: inherit; font-family: var(--mono); color: var(--text); text-align: right; }
+  .pl { display: block; font-size: 12px; font-weight: 700; font-family: var(--mono); margin-top: 1px; }
+  .pl.win { color: var(--buy); } .pl.loss { color: var(--sell); }
+  .sg-money { margin-top: 8px; font-size: 12.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; }
+  .sg-money b { color: var(--text); }
   .eyebrow { color: var(--muted); font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: .02em; }
-  .big-price { font-size: 46px; font-weight: 700; line-height: 1.1; margin: 6px 0 10px; color: var(--text); }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
   .chip b { color: var(--text); font-weight: 600; }
@@ -206,7 +219,6 @@
     .meta { width: 100%; }
     .trade-box, .sg-g { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .section-h h3 { font-size: 15.5px; }
-    .big-price { font-size: 36px; }
     .meta .upd { display: none; }
   }
 </style>
@@ -224,6 +236,7 @@
     <div class="meta">
       <span class="dot" id="liveDot"></span>
       <span class="upd" id="updated">กำลังโหลด…</span>
+      <label class="lot" title="ขนาดไม้สำหรับคำนวณกำไร/ขาดทุน">Lot <input id="lotIn" type="number" min="0.01" step="0.01" value="0.01" inputmode="decimal"></label>
       <button class="btn" id="refreshBtn">รีเฟรช</button>
       <a class="btn" href="/classic">หน้าละเอียด (เดิม)</a>
     </div>
@@ -233,8 +246,12 @@
 
   <div class="hero">
     <div class="card price-card">
-      <div class="eyebrow" id="assetName">ทองคำ (XAU/USD)</div>
-      <div class="big-price num" id="price">—</div>
+      <div class="eyebrow"><span id="assetName">ทองคำ (XAU/USD)</span> · <span class="live-tag">● ราคาสด</span> จาก TradingView</div>
+      <div class="tvq" id="tvQuote"></div>
+      <div class="sys">
+        <div class="sys-l">ราคาที่ระบบใช้คิดสัญญาณ</div>
+        <div class="sys-r"><span class="sys-p num" id="price">—</span><span class="age" id="dataAge"></span></div>
+      </div>
       <div class="chips" id="heroChips"></div>
     </div>
     <div class="card summary">
@@ -271,6 +288,37 @@
   const $ = id => document.getElementById(id);
   let asset = localStorage.getItem('plan.asset') || 'XAU';
   let data = null, loading = false;
+  let lot = Math.max(0.01, parseFloat(localStorage.getItem('plan.lot')) || 0.01);
+  // Contract size per 1.00 lot (standard CFD): XAUUSD 100 oz, BTCUSD 1 BTC.
+  const CONTRACT = { XAU: 100, BTC: 1 };
+  const TV_SYMBOL = { XAU: 'OANDA:XAUUSD', BTC: 'BITSTAMP:BTCUSD' };
+  const usd = d => (d < 0 ? '−' : '+') + '$' + Math.abs(d).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pnl = dist => dist * (CONTRACT[asset] || 1) * lot;      // money for a price distance at the chosen lot
+
+  // Live quote from TradingView (display only — signals use the server data).
+  let tvFor = null;
+  function mountQuote() {
+    if (tvFor === asset) return;
+    tvFor = asset;
+    const box = $('tvQuote');
+    box.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+    const s = document.createElement('script');
+    s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-single-quote.js';
+    s.async = true;
+    s.textContent = JSON.stringify({ symbol: TV_SYMBOL[asset], width: '100%', colorTheme: 'light', isTransparent: true, locale: 'th_TH' });
+    box.firstChild.appendChild(s);
+  }
+
+  // How old the system's data is, ticking without a refetch.
+  function renderAge() {
+    if (!data || !data.dataAt) { $('dataAge').textContent = ''; return; }
+    const at = new Date(data.dataAt);
+    const min = Math.max(0, Math.floor((Date.now() - at) / 60000));
+    const hhmm = at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    $('dataAge').textContent = (min < 1 ? 'ข้อมูลเมื่อไม่ถึง 1 นาทีก่อน' : 'ข้อมูลเมื่อ ' + min + ' นาทีก่อน') + ' (' + hhmm + ' น.)';
+    $('dataAge').className = 'age' + (min >= 6 ? ' old' : '');
+  }
+  setInterval(renderAge, 15 * 1000);
 
   const EV = {
     good: { t: 'หลักฐานดี', c: 'good' },
@@ -315,6 +363,8 @@
   function renderHero() {
     $('assetName').textContent = data.assetLabel;
     $('price').textContent = fmt(data.price);
+    mountQuote();
+    renderAge();
     const byTf = Object.fromEntries(data.tfs.filter(t => t.ok !== false).map(t => [t.interval, t]));
     const d1 = byTf['1day'], h4 = byTf['4h'];
     const chips = [];
@@ -439,10 +489,12 @@
       ${head(tag)}
       <div class="sg-g">
         <div><span>จุดเข้า</span><b class="num">${fmt(g.entry)}</b></div>
-        <div><span style="color:var(--sell)">SL</span><b class="num">${fmt(g.sl)}</b></div>
-        <div><span style="color:var(--buy)">TP1</span><b class="num">${fmt(g.tp1)}</b></div>
-        <div><span style="color:var(--buy)">TP2</span><b class="num">${fmt(g.tp2)}</b></div>
+        <div><span style="color:var(--sell)">SL</span><b class="num">${fmt(g.sl)}</b><small class="pl loss">${usd(-pnl(Math.abs(g.entry - g.sl)))}</small></div>
+        <div><span style="color:var(--buy)">TP1</span><b class="num">${fmt(g.tp1)}</b><small class="pl win">${usd(pnl(Math.abs(g.tp1 - g.entry)))}</small></div>
+        <div><span style="color:var(--buy)">TP2</span><b class="num">${fmt(g.tp2)}</b>${g.tp2 != null ? `<small class="pl win">${usd(pnl(Math.abs(g.tp2 - g.entry)))}</small>` : ''}</div>
       </div>
+      <div class="sg-money">ที่ <b>${lot.toFixed(2)} lot</b>: โดน SL ขาดทุน <b style="color:var(--sell)">${usd(-pnl(Math.abs(g.entry - g.sl)))}</b> · ถึง TP1 กำไร <b style="color:var(--buy)">${usd(pnl(Math.abs(g.tp1 - g.entry)))}</b>${g.tp2 != null ? ` · ถึง TP2 กำไร <b style="color:var(--buy)">${usd(pnl(Math.abs(g.tp2 - g.entry)))}</b>` : ''}
+        <br><span style="color:var(--faint)">${asset === 'XAU' ? '1 lot = 100 ออนซ์ · 0.01 lot: ราคาขยับ $1 = ได้/เสีย $1' : '1 lot = 1 BTC'} · ยังไม่รวมสเปรดและค่าคอม · ขนาดสัญญาอาจต่างกันตามโบรกเกอร์</span></div>
       <div class="sg-f">${when}<span>R:R <b class="num">1:${g.rr1 != null ? Number(g.rr1).toFixed(1) : '—'}</b> · เสี่ยง <b class="num">${fmt(Math.abs(g.entry - g.sl))}</b></span></div>
       ${evNote}
       <details class="sg-why"><summary>ทำไมจุดนี้</summary><ul>
@@ -536,10 +588,19 @@
       $('assetSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       $('grid').innerHTML = '<div class="skeleton"></div>'.repeat(6);
       $('price').textContent = '—';
+      mountQuote();
       load();
     });
   });
   $('refreshBtn').addEventListener('click', load);
+  $('lotIn').value = lot.toFixed(2);
+  $('lotIn').addEventListener('input', () => {
+    const v = parseFloat($('lotIn').value);
+    if (!(v > 0)) return;
+    lot = Math.round(v * 100) / 100;
+    localStorage.setItem('plan.lot', String(lot));
+    if (data) render();
+  });
   load();
   // Every minute normally; every 30 s while a timeframe is missing.
   let ticks = 0;
