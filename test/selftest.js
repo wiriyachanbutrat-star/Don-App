@@ -348,5 +348,32 @@ function check(name, cond, detail) {
   check('strategy: payload carries ma200Fade with evidence (M5 / M15 both unproven)', a5.ma200Fade && a5.ma200Fade.evidence.level === 'none' && a15.ma200Fade.evidence.level === 'none' && /M5/.test(a5.ma200Fade.evidence.note));
 }
 
+// ---- tfPlan.suggest: the always-on suggested order --------------------------
+{
+  const { suggest } = require('../lib/tfPlan');
+  const L = (p, name = 'lvl') => ({ price: p, name, strength: 1 });
+  const lv = {
+    resistanceAll: [L(2010), L(2016), L(2030)],
+    supportAll: [L(1994), L(1985), L(1970)],
+  };
+  const sell = suggest({ side: 'SELL', trade: null, waitAt: null, price: 2000, atr: 5, lv });
+  check('suggest: SELL → Sell Limit at R1, SL above, TP1/TP2 below in order',
+    sell.order === 'Sell Limit' && sell.entry === 2010 && sell.sl > 2010 && sell.tp1 < 2010 && sell.tp2 < sell.tp1, JSON.stringify(sell));
+  check('suggest: SELL SL sits beyond the next resistance (+0.3 ATR)', Math.abs(sell.sl - 2017.5) < 0.01, String(sell.sl));
+  check('suggest: TP1 is at least 1R and at most 4R from entry',
+    sell.rr1 >= 1 && sell.rr1 <= 4, String(sell.rr1));
+  const buy = suggest({ side: 'BUY', trade: null, waitAt: null, price: 2000, atr: 5, lv });
+  check('suggest: BUY → Buy Limit at S1, SL below, TPs above in order',
+    buy.order === 'Buy Limit' && buy.entry === 1994 && buy.sl < 1994 && buy.tp1 > 1994 && buy.tp2 > buy.tp1, JSON.stringify(buy));
+  const wrongWait = suggest({ side: 'SELL', trade: null, waitAt: { price: 1990, label: 'x' }, price: 2000, atr: 5, lv });
+  check('suggest: a wait zone on the wrong side of price is ignored', wrongWait.entry === 2010);
+  const sig = suggest({ side: 'BUY', trade: { entry: 2000, sl: 1990, tp1: 2015, tp2: 2025 }, waitAt: null, price: 2000, atr: 5, lv });
+  check('suggest: a fired signal is passed through as kind=signal', sig.kind === 'signal' && sig.entry === 2000 && sig.rr1 === 1.5);
+  check('suggest: no side → no suggestion', suggest({ side: null, price: 2000, atr: 5, lv }) === null);
+  const flat = suggest({ side: 'SELL', trade: null, waitAt: null, price: 2000, atr: 0.01, lv: { resistanceAll: [L(2001)], supportAll: [] } });
+  check('suggest: near-zero ATR is floored (stop not a few cents)', flat.sl - flat.entry >= 1, JSON.stringify(flat));
+  check('suggest: no far target → TP2 still beyond TP1', flat.tp2 < flat.tp1, JSON.stringify(flat));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

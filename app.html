@@ -137,6 +137,28 @@
   .trade-box .l { font-size: 11px; color: var(--muted); font-weight: 600; }
   .trade-box .v { font-size: 14px; font-weight: 700; }
 
+  .sg { margin: 12px 18px 4px; border: 1.5px solid var(--line); border-radius: 13px; padding: 12px 14px; background: var(--panel); }
+  .sg-buy { border-color: rgba(17,154,79,.45); background: linear-gradient(180deg, var(--buy-bg), var(--panel) 70%); }
+  .sg-sell { border-color: rgba(214,52,71,.4); background: linear-gradient(180deg, var(--sell-bg), var(--panel) 70%); }
+  .sg-none { color: var(--muted); font-size: 13.5px; background: var(--panel-2); }
+  .sg-none b { color: var(--text); }
+  .sg-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .sg-side { color: #fff; font-weight: 800; font-size: 14px; padding: 3px 12px; border-radius: 8px; }
+  .sg-o { font-weight: 700; font-size: 14px; }
+  .sg-k { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 7px; background: var(--wait-bg); color: var(--wait); margin-left: auto; }
+  .sg-k.ok { background: var(--buy-bg); color: var(--buy); }
+  .sg-k.at { background: var(--info-bg); color: var(--info); }
+  .sg-g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .sg-g div { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; display: flex; flex-direction: column; }
+  .sg-g span { font-size: 11px; font-weight: 700; color: var(--muted); }
+  .sg-g b { font-size: 14.5px; }
+  .sg-f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .sg-f b { color: var(--text); }
+  .sg-warn { margin-top: 8px; font-size: 12px; color: var(--wait); }
+  .sg-why { margin: 6px 0 0; border-top: 1px dashed var(--line); padding-top: 4px; }
+  .sg-big { margin: 0; padding: 14px 16px; }
+  .sg-big .sg-g b { font-size: 18px; }
+  .sg-big .sg-side { font-size: 16px; padding: 4px 14px; }
   .prog { margin: 10px 18px 0; }
   .prog .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-top: 5px; }
   .prog .bar i { display: block; height: 100%; border-radius: 99px; background: var(--gold); }
@@ -174,7 +196,7 @@
     .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .top .spacer { display: none; }
     .meta { width: 100%; }
-    .trade-box { grid-template-columns: repeat(2, 1fr); }
+    .trade-box, .sg-g { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .section-h h3 { font-size: 15.5px; }
     .big-price { font-size: 36px; }
     .meta .upd { display: none; }
@@ -229,7 +251,7 @@
   <div class="note">
     <b>อ่านบันไดราคายังไง:</b> แถว <span style="color:var(--sell)">แดง</span> = แนวต้าน (เหนือราคา) ·
     <span style="color:var(--buy)">เขียว</span> = แนวรับ (ใต้ราคา) · <span style="color:var(--gold)">ทอง</span> = ราคาตอนนี้ ·
-    <span style="color:var(--wait)">ส้ม</span> = จุดที่ควรรอ · <span style="color:var(--info)">ฟ้า</span> = จุดเข้า ·
+    <span style="color:var(--wait)">ส้ม</span> = จุดที่ควรรอ · <span style="color:var(--info)">ฟ้า</span> = จุดเข้าที่แนะนำ ·
     ★ = แนวที่หลายเครื่องมือชี้ตรงกัน (แข็งแรงกว่า) · ตัวเลขเล็กใต้ราคา = ห่างจากราคาตอนนี้<br>
     ระบบคำนวณจากกฎล้วน (ไม่ใช่ AI) อัปเดตอัตโนมัติทุก 1 นาที (ข้อมูลราคาแคช 5 นาที) ·
     ไม่ใช่คำแนะนำการลงทุน — ผลย้อนหลังไม่รับประกันอนาคต ตั้ง SL ทุกไม้
@@ -262,6 +284,9 @@
     if (t.action === 'BUY')  return { cls: 'a-buy',  tag: 'ซื้อ',  short: 'ซื้อ', col: 'var(--buy)' };
     if (t.action === 'SELL') return { cls: 'a-sell', tag: 'ขาย',  short: 'ขาย', col: 'var(--sell)' };
     if (t.model === 'context') return { cls: 'a-info', tag: 'ภาพใหญ่', short: t.trend.dir === 'UP' || t.structure.dir === 'UP' ? 'ขาขึ้น' : t.structure.dir === 'DOWN' ? 'ขาลง' : 'ไม่ชัด', col: 'var(--info)' };
+    if (t.action === 'NONE' && t.suggestion) return t.suggestion.side === 'BUY'
+      ? { cls: 'a-wait-buy', tag: 'รอซื้อ', short: 'รอซื้อ', col: 'var(--buy)' }
+      : { cls: 'a-wait-sell', tag: 'รอขาย', short: 'รอขาย', col: 'var(--sell)' };
     if (t.action === 'NONE') return { cls: 'a-idle', tag: 'ดูเฉยๆ', short: t.side ? 'เอียง' + (t.side === 'BUY' ? 'ขึ้น' : 'ลง') : 'ไม่ชัด', col: 'var(--muted)' };
     if (t.side === 'BUY')  return { cls: 'a-wait-buy',  tag: 'รอซื้อ', short: 'รอซื้อ', col: 'var(--buy)' };
     if (t.side === 'SELL') return { cls: 'a-wait-sell', tag: 'รอขาย', short: 'รอขาย', col: 'var(--sell)' };
@@ -291,6 +316,7 @@
     const rank = { good: 0, weak: 1, none: 2 };
     const live = data.tfs.filter(t => t.action === 'BUY' || t.action === 'SELL').sort((a, b) => rank[a.evidence.level] - rank[b.evidence.level]);
     const v = $('verdict');
+    const oldMain = document.getElementById('mainPlan'); if (oldMain) oldMain.remove();
     if (live.length) {
       const t = live[0];
       const col = t.action === 'BUY' ? 'var(--buy)' : 'var(--sell)';
@@ -298,20 +324,28 @@
       const warn = t.evidence.level === 'none' ? ' · กรอบนี้ยังไม่พบ edge ระวัง' : t.evidence.level === 'weak' ? ' · หลักฐานยังบาง ลดขนาดไม้' : '';
       v.innerHTML = `<div class="icon" style="background:${bg};color:${col}">${t.action === 'BUY' ? '↑' : '↓'}</div>
         <div><h2>มีสัญญาณ<span style="color:${col}">${sideTh(t.action)}</span> บน ${esc(t.label)} — ${esc(t.style)}</h2>
-        <p>เข้า ${fmt(t.trade && t.trade.entry)} · SL ${fmt(t.trade && t.trade.sl)} · TP ${fmt(t.trade && t.trade.tp1)}${warn}</p></div>`;
+        <p>${warn ? warn.slice(3) : 'สัญญาณครบเงื่อนไขของโมเดลแล้ว'}</p></div>`;
+      if (t.suggestion) v.insertAdjacentHTML('afterend', '<div id="mainPlan">' + suggestBox(t, true) + '</div>');
     } else {
       const big = h4 && h4.side ? h4.side : d1 && d1.side;
       const waiting = data.tfs.filter(t => t.action === 'WAIT' && t.side && t.evidence.level !== 'none');
       const where = waiting.map(t => `${t.label} รอ${sideTh(t.side)}${t.waitAt ? ' แถว ' + fmt(t.waitAt.price) : ''}`).join(' · ');
+      // Main suggestion: the best-evidenced TF that has one, H4 first.
+      const order = ['4h', '30min', '15min', '1h', '5min'];
+      const main = order.map(k => byTf[k]).find(t => t && t.suggestion);
       v.innerHTML = `<div class="icon" style="background:var(--wait-bg);color:var(--wait)">⏸</div>
-        <div><h2>ตอนนี้ยังไม่มีจุดเข้า — ${big ? 'ภาพใหญ่เอียง<span style="color:' + (big === 'BUY' ? 'var(--buy)' : 'var(--sell)') + '">' + (big === 'BUY' ? 'ขึ้น' : 'ลง') + '</span> รอเล่นฝั่ง' + sideTh(big) : 'ภาพใหญ่ยังไม่ชัด อยู่เฉยๆ ดีที่สุด'}</h2>
-        <p>${where ? esc(where) : 'ยังไม่มีกรอบที่เข้าใกล้เงื่อนไข'}</p></div>`;
+        <div><h2>ยังไม่มีสัญญาณยืนยัน — ${big ? 'ภาพใหญ่เอียง<span style="color:' + (big === 'BUY' ? 'var(--buy)' : 'var(--sell)') + '">' + (big === 'BUY' ? 'ขึ้น' : 'ลง') + '</span> แนะนำเล่นฝั่ง' + sideTh(big) : 'ภาพใหญ่ยังไม่ชัด'}</h2>
+        <p>${main ? 'แผนแนะนำหลักจาก ' + esc(main.label) + ' (' + esc(main.style) + ') — ตั้งรอที่จุดเข้าด้านล่าง' : (where ? esc(where) : 'ยังไม่มีกรอบที่มีทิศทาง')}</p></div>`;
+      if (main) v.insertAdjacentHTML('afterend', '<div id="mainPlan">' + suggestBox(main, true) + '</div>');
     }
 
     $('strip').innerHTML = data.tfs.map(t => {
       if (t.ok === false) return `<a href="#tf-${t.interval}"><span class="tf">${tfName(t.interval)}</span><span class="st" style="color:var(--faint)">รอข้อมูล…</span></a>`;
       const a = actionInfo(t);
-      return `<a href="#tf-${t.interval}" data-tf="${t.interval}"><span class="tf">${esc(t.label)}</span><span class="st" style="color:${a.col}">${esc(a.short)}</span></a>`;
+      const g = t.suggestion;
+      const sub = g ? `<span class="st" style="color:${g.side === 'BUY' ? 'var(--buy)' : 'var(--sell)'}">${sideTh(g.side)} ${fmt(g.entry)}</span>`
+                    : `<span class="st" style="color:${a.col}">${esc(a.short)}</span>`;
+      return `<a href="#tf-${t.interval}" data-tf="${t.interval}"><span class="tf">${esc(t.label)}</span>${sub}</a>`;
     }).join('');
     $('strip').querySelectorAll('a[data-tf]').forEach(a => a.addEventListener('click', () => {
       const el = document.getElementById('tf-' + a.dataset.tf);
@@ -326,15 +360,26 @@
     const rows = [];
     t.levels.resistance.forEach((l, i) => rows.push({ cls: 'res', k: 'R' + (i + 1), name: l.name, price: l.price, str: l.strength }));
     t.levels.support.forEach((l, i) => rows.push({ cls: 'sup', k: 'S' + (i + 1), name: l.name, price: l.price, str: l.strength }));
-    if (t.trade) {
-      rows.push({ cls: 'plan', k: 'เข้า', name: 'ราคาเข้า', price: t.trade.entry });
-      rows.push({ cls: 'sl', k: 'SL', name: 'ตัดขาดทุน', price: t.trade.sl });
-      rows.push({ cls: 'tp', k: 'TP1', name: 'ทำกำไร 1', price: t.trade.tp1 });
-      if (t.trade.tp2 != null) rows.push({ cls: 'tp', k: 'TP2', name: 'ทำกำไร 2', price: t.trade.tp2 });
+    const g = t.suggestion;
+    if (g) {
+      rows.push({ cls: 'plan', k: 'เข้า', name: g.order + (g.kind === 'signal' ? ' (สัญญาณยืนยัน)' : ''), price: g.entry });
+      rows.push({ cls: 'sl', k: 'SL', name: 'ตัดขาดทุน', price: g.sl });
+      rows.push({ cls: 'tp', k: 'TP1', name: 'ทำกำไร 1', price: g.tp1 });
+      if (g.tp2 != null) rows.push({ cls: 'tp', k: 'TP2', name: 'ทำกำไร 2', price: g.tp2 });
     } else if (t.waitAt && t.model !== 'context') {
       rows.push({ cls: 'wait', k: 'รอ', name: t.waitAt.label, price: t.waitAt.price });
     }
-    const filtered = rows.filter(r => r.price != null && isFinite(r.price));
+    let filtered = rows.filter(r => r.price != null && isFinite(r.price));
+    // A plan point sitting exactly on a level: keep one row, name both.
+    const planRows = filtered.filter(r => ['plan', 'sl', 'tp', 'wait'].includes(r.cls));
+    filtered = filtered.filter(r => {
+      if (r.cls !== 'res' && r.cls !== 'sup') return true;
+      const hit = planRows.find(pr => Math.abs(pr.price - r.price) < 0.005);
+      if (!hit) return true;
+      hit.name += ' · ที่ ' + r.k + ' ' + r.name;
+      hit.str = r.str;
+      return false;
+    });
     filtered.push({ cls: 'now', k: 'ตอนนี้', name: 'ราคาปัจจุบัน', price: p, now: true });
     filtered.sort((a, b) => b.price - a.price || (a.now ? -1 : 1));
     // Say so when one side has no level, instead of leaving it blank.
@@ -348,6 +393,41 @@
       </div>`).join('')}</div>`;
   }
 
+  // The suggested order: side, order type, entry / SL / TP1 / TP2.
+  function suggestBox(t, big) {
+    const g = t.suggestion;
+    if (!g) {
+      return t.model === 'context' ? '' : `<div class="sg sg-none"><b>ยังไม่แนะนำให้เข้า</b> — ตลาดกรอบนี้ไม่มีทิศทาง ไม่มีฝั่งที่ได้เปรียบ</div>`;
+    }
+    const buy = g.side === 'BUY';
+    const col = buy ? 'var(--buy)' : 'var(--sell)';
+    const badge = g.kind === 'signal'
+      ? '<span class="sg-k ok">สัญญาณยืนยันแล้ว</span>'
+      : g.atZone ? '<span class="sg-k at">ราคาถึงโซนแล้ว · รอแท่งกลับตัว</span>'
+      : '<span class="sg-k">ตั้งรอ · ยังไม่ใช่สัญญาณ</span>';
+    const dist = g.kind === 'limit' && !g.atZone && g.distance != null
+      ? `<span class="sg-d">ห่างจากราคาตอนนี้ ${diff(g.entry, t.price)}</span>` : '';
+    const ev = t.evidence.level === 'none' ? '<div class="sg-warn">กรอบนี้ backtest ยังไม่พบ edge — ใช้ไม้เล็กหรือแค่ดูประกอบ</div>' : '';
+    return `<div class="sg ${buy ? 'sg-buy' : 'sg-sell'}${big ? ' sg-big' : ''}">
+      <div class="sg-h">
+        <span class="sg-side" style="background:${col}">${buy ? 'ซื้อ' : 'ขาย'}</span>
+        <span class="sg-o">${esc(g.order)}</span>${badge}
+      </div>
+      <div class="sg-g">
+        <div><span>จุดเข้า</span><b class="num">${fmt(g.entry)}</b></div>
+        <div><span style="color:var(--sell)">SL</span><b class="num">${fmt(g.sl)}</b></div>
+        <div><span style="color:var(--buy)">TP1</span><b class="num">${fmt(g.tp1)}</b></div>
+        <div><span style="color:var(--buy)">TP2</span><b class="num">${fmt(g.tp2)}</b></div>
+      </div>
+      <div class="sg-f">${dist}<span>R:R <b class="num">1:${g.rr1 != null ? Number(g.rr1).toFixed(1) : '—'}</b> · เสี่ยง <b class="num">${fmt(Math.abs(g.entry - g.sl))}</b></span></div>
+      ${ev}
+      <details class="sg-why"><summary>ทำไมจุดนี้</summary><ul>
+        <li>เข้า: ${esc(g.entryWhy)}</li><li>SL: ${esc(g.slWhy)}</li><li>TP: ${esc(g.tpWhy)}</li>
+        ${g.kind === 'limit' ? '<li>วิธีที่ปลอดภัยกว่า: รอให้ราคาถึงจุดเข้าแล้วเกิดแท่งกลับตัวก่อนค่อยเข้า</li><li>การตั้ง Limit ที่แนวรับ/ต้านแบบนี้ยังไม่ได้ทดสอบย้อนหลัง</li>' : ''}
+      </ul></details>
+    </div>`;
+  }
+
   function card(t) {
     if (t.ok === false) {
       const msg = t.quota
@@ -359,12 +439,7 @@
     }
     const a = actionInfo(t);
     const ev = EV[t.evidence.level] || EV.none;
-    const trade = t.trade ? `<div class="trade-box">
-        <div><div class="l">เข้า</div><div class="v num">${fmt(t.trade.entry)}</div></div>
-        <div><div class="l" style="color:var(--sell)">SL</div><div class="v num">${fmt(t.trade.sl)}</div></div>
-        <div><div class="l" style="color:var(--buy)">TP1</div><div class="v num">${fmt(t.trade.tp1)}</div></div>
-        <div><div class="l">R:R</div><div class="v num">${t.trade.rr != null ? '1:' + Number(t.trade.rr).toFixed(1) : '—'}</div></div>
-      </div>` : '';
+    const trade = suggestBox(t);
     let prog = '';
     if (t.progress && t.action !== 'BUY' && t.action !== 'SELL') {
       const pct = Math.max(0, Math.min(100, (t.progress.have / t.progress.need) * 100));
