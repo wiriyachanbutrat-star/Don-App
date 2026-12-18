@@ -348,31 +348,42 @@ function check(name, cond, detail) {
   check('strategy: payload carries ma200Fade with evidence (M5 / M15 both unproven)', a5.ma200Fade && a5.ma200Fade.evidence.level === 'none' && a15.ma200Fade.evidence.level === 'none' && /M5/.test(a5.ma200Fade.evidence.note));
 }
 
-// ---- tfPlan.suggest: the always-on suggested order --------------------------
+// ---- tfPlan.suggest: watch → confirmed by a closed reversal candle ----------
 {
-  const { suggest } = require('../lib/tfPlan');
+  const { suggest, reversalBar } = require('../lib/tfPlan');
   const L = (p, name = 'lvl') => ({ price: p, name, strength: 1 });
-  const lv = {
-    resistanceAll: [L(2010), L(2016), L(2030)],
-    supportAll: [L(1994), L(1985), L(1970)],
-  };
-  const sell = suggest({ side: 'SELL', trade: null, waitAt: null, price: 2000, atr: 5, lv });
-  check('suggest: SELL → Sell Limit at R1, SL above, TP1/TP2 below in order',
-    sell.order === 'Sell Limit' && sell.entry === 2010 && sell.sl > 2010 && sell.tp1 < 2010 && sell.tp2 < sell.tp1, JSON.stringify(sell));
-  check('suggest: SELL SL sits beyond the next resistance (+0.3 ATR)', Math.abs(sell.sl - 2017.5) < 0.01, String(sell.sl));
-  check('suggest: TP1 is at least 1R and at most 4R from entry',
-    sell.rr1 >= 1 && sell.rr1 <= 4, String(sell.rr1));
-  const buy = suggest({ side: 'BUY', trade: null, waitAt: null, price: 2000, atr: 5, lv });
-  check('suggest: BUY → Buy Limit at S1, SL below, TPs above in order',
-    buy.order === 'Buy Limit' && buy.entry === 1994 && buy.sl < 1994 && buy.tp1 > 1994 && buy.tp2 > buy.tp1, JSON.stringify(buy));
-  const wrongWait = suggest({ side: 'SELL', trade: null, waitAt: { price: 1990, label: 'x' }, price: 2000, atr: 5, lv });
-  check('suggest: a wait zone on the wrong side of price is ignored', wrongWait.entry === 2010);
-  const sig = suggest({ side: 'BUY', trade: { entry: 2000, sl: 1990, tp1: 2015, tp2: 2025 }, waitAt: null, price: 2000, atr: 5, lv });
-  check('suggest: a fired signal is passed through as kind=signal', sig.kind === 'signal' && sig.entry === 2000 && sig.rr1 === 1.5);
+  const lv = { resistanceAll: [L(2010), L(2016), L(2030)], supportAll: [L(1994), L(1985), L(1970)] };
+  const bar = (o, h, l, c, i = 0) => ({ time: 't' + i, open: o, high: h, low: l, close: c });
+  const quiet = [bar(1999, 2001, 1998, 2000, 1), bar(2000, 2002, 1999, 2001, 2), bar(2001, 2002, 1999, 2000, 3), bar(2000, 2001, 1999, 2000, 4)];
+
+  const w = suggest({ side: 'SELL', trade: null, waitAt: null, price: 2000, atr: 5, lv, candles: quiet });
+  check('suggest: no reversal yet → watch only, no entry/SL/TP', w.kind === 'watch' && w.zone === 2010 && w.entry === undefined && w.sl === undefined && w.tp1 === undefined, JSON.stringify(w));
+  check('suggest: watch zone for BUY is S1', suggest({ side: 'BUY', price: 2000, atr: 5, lv, candles: quiet }).zone === 1994);
+  check('suggest: a wait zone on the wrong side of price is ignored',
+    suggest({ side: 'SELL', waitAt: { price: 1990, label: 'x' }, price: 2000, atr: 5, lv, candles: quiet }).zone === 2010);
+
+  check('reversal: bearish pin (long upper wick, close low)', reversalBar(bar(2005, 2012, 2003, 2004), null, false) === 'pin');
+  check('reversal: bullish engulfing', reversalBar(bar(1995, 2003, 1994, 2002), bar(2000, 2001, 1996, 1996.5), true) === 'engulf');
+  check('reversal: plain bullish bar is not a SELL reversal', reversalBar(bar(2000, 2006, 1999, 2005), null, false) === null);
+
+  // Bearish pin wicks into R1 (2010) and closes back below → confirmed SELL.
+  // candles[n-1] is the still-forming bar; the pin is the last CLOSED one.
+  const pinSell = [...quiet, bar(2005, 2011, 2003, 2004, 5), bar(2004, 2005, 2003, 2004, 6)];
+  const lvAfter = { resistanceAll: [L(2010), L(2016), L(2030)], supportAll: [L(1994), L(1985), L(1970)] };
+  const c = suggest({ side: 'SELL', price: 2004, atr: 5, lv: lvAfter, candles: pinSell });
+  check('suggest: pin at R1 → confirmed SELL, entry = pin close', c.kind === 'confirmed' && c.entry === 2004 && c.pattern === 'pin', JSON.stringify(c));
+  check('suggest: confirmed SL = pin high + 0.2 ATR', Math.abs(c.sl - 2012) < 0.01, String(c.sl));
+  check('suggest: confirmed TPs below entry, in order, TP1 >= 1R', c.tp1 < c.entry && c.tp2 < c.tp1 && c.rr1 >= 1, JSON.stringify(c));
+  const stopped = [...quiet, bar(2005, 2011, 2003, 2004, 5), bar(2004, 2013, 2003, 2012.5, 6), bar(2012, 2013, 2011, 2012, 7)];
+  check('suggest: confirmation dropped once price hit its SL', suggest({ side: 'SELL', price: 2012, atr: 5, lv: lvAfter, candles: stopped }).kind === 'watch');
+  const farPin = [...quiet, bar(2005, 2006, 2003, 2004, 5), bar(2004, 2005, 2003, 2004, 6)];
+  check('suggest: a pin that never reached the zone does not confirm', suggest({ side: 'SELL', price: 2004, atr: 5, lv: lvAfter, candles: farPin }).kind === 'watch');
+  const forming = [...quiet, bar(2000, 2001, 1999, 2000, 5), bar(2005, 2011, 2003, 2004, 6)];
+  check('suggest: the still-forming last bar is ignored', suggest({ side: 'SELL', price: 2004, atr: 5, lv: lvAfter, candles: forming }).kind === 'watch');
+
+  const sig = suggest({ side: 'BUY', trade: { entry: 2000, sl: 1990, tp1: 2015, tp2: 2025 }, price: 2000, atr: 5, lv });
+  check('suggest: a fired model signal is passed through as kind=signal', sig.kind === 'signal' && sig.entry === 2000 && sig.rr1 === 1.5);
   check('suggest: no side → no suggestion', suggest({ side: null, price: 2000, atr: 5, lv }) === null);
-  const flat = suggest({ side: 'SELL', trade: null, waitAt: null, price: 2000, atr: 0.01, lv: { resistanceAll: [L(2001)], supportAll: [] } });
-  check('suggest: near-zero ATR is floored (stop not a few cents)', flat.sl - flat.entry >= 1, JSON.stringify(flat));
-  check('suggest: no far target → TP2 still beyond TP1', flat.tp2 < flat.tp1, JSON.stringify(flat));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -140,6 +140,14 @@
   .sg { margin: 12px 18px 4px; border: 1.5px solid var(--line); border-radius: 13px; padding: 12px 14px; background: var(--panel); }
   .sg-buy { border-color: rgba(17,154,79,.45); background: linear-gradient(180deg, var(--buy-bg), var(--panel) 70%); }
   .sg-sell { border-color: rgba(214,52,71,.4); background: linear-gradient(180deg, var(--sell-bg), var(--panel) 70%); }
+  .sg-watch { border-style: dashed; background: var(--panel-2); }
+  .sg-zone { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .sg-zone span { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .sg-zone b { font-size: 20px; }
+  .sg-zone em { font-style: normal; font-size: 12.5px; color: var(--muted); }
+  .sg-step { margin-top: 8px; display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+  .sg-step .done { color: var(--buy); font-weight: 600; }
+  .sg-step .done::after { content: ' ✓'; }
   .sg-none { color: var(--muted); font-size: 13.5px; background: var(--panel-2); }
   .sg-none b { color: var(--text); }
   .sg-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -251,7 +259,7 @@
   <div class="note">
     <b>อ่านบันไดราคายังไง:</b> แถว <span style="color:var(--sell)">แดง</span> = แนวต้าน (เหนือราคา) ·
     <span style="color:var(--buy)">เขียว</span> = แนวรับ (ใต้ราคา) · <span style="color:var(--gold)">ทอง</span> = ราคาตอนนี้ ·
-    <span style="color:var(--wait)">ส้ม</span> = จุดที่ควรรอ · <span style="color:var(--info)">ฟ้า</span> = จุดเข้าที่แนะนำ ·
+    <span style="color:var(--wait)">ส้ม</span> = โซนที่เฝ้า (ยังไม่ใช่จุดเข้า) · <span style="color:var(--info)">ฟ้า</span> = จุดเข้า (หลังเกิดแท่งกลับตัวแล้ว) ·
     ★ = แนวที่หลายเครื่องมือชี้ตรงกัน (แข็งแรงกว่า) · ตัวเลขเล็กใต้ราคา = ห่างจากราคาตอนนี้<br>
     ระบบคำนวณจากกฎล้วน (ไม่ใช่ AI) อัปเดตอัตโนมัติทุก 1 นาที (ข้อมูลราคาแคช 5 นาที) ·
     ไม่ใช่คำแนะนำการลงทุน — ผลย้อนหลังไม่รับประกันอนาคต ตั้ง SL ทุกไม้
@@ -284,9 +292,12 @@
     if (t.action === 'BUY')  return { cls: 'a-buy',  tag: 'ซื้อ',  short: 'ซื้อ', col: 'var(--buy)' };
     if (t.action === 'SELL') return { cls: 'a-sell', tag: 'ขาย',  short: 'ขาย', col: 'var(--sell)' };
     if (t.model === 'context') return { cls: 'a-info', tag: 'ภาพใหญ่', short: t.trend.dir === 'UP' || t.structure.dir === 'UP' ? 'ขาขึ้น' : t.structure.dir === 'DOWN' ? 'ขาลง' : 'ไม่ชัด', col: 'var(--info)' };
+    if (t.suggestion && t.suggestion.kind === 'confirmed') return t.suggestion.side === 'BUY'
+      ? { cls: 'a-buy', tag: 'ซื้อ', short: 'ซื้อ', col: 'var(--buy)' }
+      : { cls: 'a-sell', tag: 'ขาย', short: 'ขาย', col: 'var(--sell)' };
     if (t.action === 'NONE' && t.suggestion) return t.suggestion.side === 'BUY'
-      ? { cls: 'a-wait-buy', tag: 'รอซื้อ', short: 'รอซื้อ', col: 'var(--buy)' }
-      : { cls: 'a-wait-sell', tag: 'รอขาย', short: 'รอขาย', col: 'var(--sell)' };
+      ? { cls: 'a-wait-buy', tag: 'เฝ้าซื้อ', short: 'เฝ้าซื้อ', col: 'var(--buy)' }
+      : { cls: 'a-wait-sell', tag: 'เฝ้าขาย', short: 'เฝ้าขาย', col: 'var(--sell)' };
     if (t.action === 'NONE') return { cls: 'a-idle', tag: 'ดูเฉยๆ', short: t.side ? 'เอียง' + (t.side === 'BUY' ? 'ขึ้น' : 'ลง') : 'ไม่ชัด', col: 'var(--muted)' };
     if (t.side === 'BUY')  return { cls: 'a-wait-buy',  tag: 'รอซื้อ', short: 'รอซื้อ', col: 'var(--buy)' };
     if (t.side === 'SELL') return { cls: 'a-wait-sell', tag: 'รอขาย', short: 'รอขาย', col: 'var(--sell)' };
@@ -313,29 +324,28 @@
     $('heroChips').innerHTML = chips.join('');
 
     // Verdict: any live signal? Prefer the TF with the best evidence.
-    const rank = { good: 0, weak: 1, none: 2 };
-    const live = data.tfs.filter(t => t.action === 'BUY' || t.action === 'SELL').sort((a, b) => rank[a.evidence.level] - rank[b.evidence.level]);
+    // A trade to take now = a fired model signal or a confirmed reversal.
+    // Prefer the TF with the best evidence, H4 first.
+    const order = ['4h', '30min', '15min', '1h', '5min'];
+    const ready = t => t && t.suggestion && (t.suggestion.kind === 'signal' || t.suggestion.kind === 'confirmed');
     const v = $('verdict');
     const oldMain = document.getElementById('mainPlan'); if (oldMain) oldMain.remove();
-    if (live.length) {
-      const t = live[0];
-      const col = t.action === 'BUY' ? 'var(--buy)' : 'var(--sell)';
-      const bg = t.action === 'BUY' ? 'var(--buy-bg)' : 'var(--sell-bg)';
-      const warn = t.evidence.level === 'none' ? ' · กรอบนี้ยังไม่พบ edge ระวัง' : t.evidence.level === 'weak' ? ' · หลักฐานยังบาง ลดขนาดไม้' : '';
-      v.innerHTML = `<div class="icon" style="background:${bg};color:${col}">${t.action === 'BUY' ? '↑' : '↓'}</div>
-        <div><h2>มีสัญญาณ<span style="color:${col}">${sideTh(t.action)}</span> บน ${esc(t.label)} — ${esc(t.style)}</h2>
-        <p>${warn ? warn.slice(3) : 'สัญญาณครบเงื่อนไขของโมเดลแล้ว'}</p></div>`;
-      if (t.suggestion) v.insertAdjacentHTML('afterend', '<div id="mainPlan">' + suggestBox(t, true) + '</div>');
+    const go = order.map(k => byTf[k]).find(ready);
+    const big = h4 && h4.side ? h4.side : d1 && d1.side;
+    const bigTxt = big ? 'ภาพใหญ่เอียง<span style="color:' + (big === 'BUY' ? 'var(--buy)' : 'var(--sell)') + '">' + (big === 'BUY' ? 'ขึ้น' : 'ลง') + '</span>' : 'ภาพใหญ่ยังไม่ชัด';
+    if (go) {
+      const g = go.suggestion;
+      const col = g.side === 'BUY' ? 'var(--buy)' : 'var(--sell)';
+      const bg = g.side === 'BUY' ? 'var(--buy-bg)' : 'var(--sell-bg)';
+      v.innerHTML = `<div class="icon" style="background:${bg};color:${col}">${g.side === 'BUY' ? '↑' : '↓'}</div>
+        <div><h2>เข้าได้: <span style="color:${col}">${sideTh(g.side)}</span> บน ${esc(go.label)} — ${g.kind === 'confirmed' ? 'เกิดแท่งกลับตัวที่โซนแล้ว' : 'สัญญาณโมเดลครบ'}</h2>
+        <p>${esc(go.style)} · ${bigTxt}</p></div>`;
+      v.insertAdjacentHTML('afterend', '<div id="mainPlan">' + suggestBox(go, true) + '</div>');
     } else {
-      const big = h4 && h4.side ? h4.side : d1 && d1.side;
-      const waiting = data.tfs.filter(t => t.action === 'WAIT' && t.side && t.evidence.level !== 'none');
-      const where = waiting.map(t => `${t.label} รอ${sideTh(t.side)}${t.waitAt ? ' แถว ' + fmt(t.waitAt.price) : ''}`).join(' · ');
-      // Main suggestion: the best-evidenced TF that has one, H4 first.
-      const order = ['4h', '30min', '15min', '1h', '5min'];
       const main = order.map(k => byTf[k]).find(t => t && t.suggestion);
       v.innerHTML = `<div class="icon" style="background:var(--wait-bg);color:var(--wait)">⏸</div>
-        <div><h2>ยังไม่มีสัญญาณยืนยัน — ${big ? 'ภาพใหญ่เอียง<span style="color:' + (big === 'BUY' ? 'var(--buy)' : 'var(--sell)') + '">' + (big === 'BUY' ? 'ขึ้น' : 'ลง') + '</span> แนะนำเล่นฝั่ง' + sideTh(big) : 'ภาพใหญ่ยังไม่ชัด'}</h2>
-        <p>${main ? 'แผนแนะนำหลักจาก ' + esc(main.label) + ' (' + esc(main.style) + ') — ตั้งรอที่จุดเข้าด้านล่าง' : (where ? esc(where) : 'ยังไม่มีกรอบที่มีทิศทาง')}</p></div>`;
+        <div><h2>ยังไม่มีจุดเข้า — ${bigTxt}${big ? ' เฝ้าฝั่ง' + sideTh(big) : ''}</h2>
+        <p>ระบบจะบอกจุดเข้า SL และ TP ทันทีที่ราคาถึงโซนแล้วเกิดแท่งกลับตัวปิด</p></div>`;
       if (main) v.insertAdjacentHTML('afterend', '<div id="mainPlan">' + suggestBox(main, true) + '</div>');
     }
 
@@ -343,8 +353,10 @@
       if (t.ok === false) return `<a href="#tf-${t.interval}"><span class="tf">${tfName(t.interval)}</span><span class="st" style="color:var(--faint)">รอข้อมูล…</span></a>`;
       const a = actionInfo(t);
       const g = t.suggestion;
-      const sub = g ? `<span class="st" style="color:${g.side === 'BUY' ? 'var(--buy)' : 'var(--sell)'}">${sideTh(g.side)} ${fmt(g.entry)}</span>`
-                    : `<span class="st" style="color:${a.col}">${esc(a.short)}</span>`;
+      const col = g && g.side === 'BUY' ? 'var(--buy)' : 'var(--sell)';
+      const sub = !g ? `<span class="st" style="color:${a.col}">${esc(a.short)}</span>`
+        : g.kind === 'watch' ? `<span class="st" style="color:${col}">เฝ้า${sideTh(g.side)} ${fmt(g.zone)}</span>`
+        : `<span class="st" style="color:${col}">✓ ${sideTh(g.side)} ${fmt(g.entry)}</span>`;
       return `<a href="#tf-${t.interval}" data-tf="${t.interval}"><span class="tf">${esc(t.label)}</span>${sub}</a>`;
     }).join('');
     $('strip').querySelectorAll('a[data-tf]').forEach(a => a.addEventListener('click', () => {
@@ -361,8 +373,10 @@
     t.levels.resistance.forEach((l, i) => rows.push({ cls: 'res', k: 'R' + (i + 1), name: l.name, price: l.price, str: l.strength }));
     t.levels.support.forEach((l, i) => rows.push({ cls: 'sup', k: 'S' + (i + 1), name: l.name, price: l.price, str: l.strength }));
     const g = t.suggestion;
-    if (g) {
-      rows.push({ cls: 'plan', k: 'เข้า', name: g.order + (g.kind === 'signal' ? ' (สัญญาณยืนยัน)' : ''), price: g.entry });
+    if (g && g.kind === 'watch') {
+      rows.push({ cls: 'wait', k: 'เฝ้า', name: `โซน${sideTh(g.side)} — รอแท่งกลับตัว`, price: g.zone });
+    } else if (g) {
+      rows.push({ cls: 'plan', k: 'เข้า', name: (g.side === 'BUY' ? 'Buy' : 'Sell') + (g.kind === 'confirmed' ? ' (แท่งกลับตัวยืนยัน)' : ' (สัญญาณโมเดล)'), price: g.entry });
       rows.push({ cls: 'sl', k: 'SL', name: 'ตัดขาดทุน', price: g.sl });
       rows.push({ cls: 'tp', k: 'TP1', name: 'ทำกำไร 1', price: g.tp1 });
       if (g.tp2 != null) rows.push({ cls: 'tp', k: 'TP2', name: 'ทำกำไร 2', price: g.tp2 });
@@ -401,29 +415,39 @@
     }
     const buy = g.side === 'BUY';
     const col = buy ? 'var(--buy)' : 'var(--sell)';
-    const badge = g.kind === 'signal'
-      ? '<span class="sg-k ok">สัญญาณยืนยันแล้ว</span>'
-      : g.atZone ? '<span class="sg-k at">ราคาถึงโซนแล้ว · รอแท่งกลับตัว</span>'
-      : '<span class="sg-k">ตั้งรอ · ยังไม่ใช่สัญญาณ</span>';
-    const dist = g.kind === 'limit' && !g.atZone && g.distance != null
-      ? `<span class="sg-d">ห่างจากราคาตอนนี้ ${diff(g.entry, t.price)}</span>` : '';
-    const ev = t.evidence.level === 'none' ? '<div class="sg-warn">กรอบนี้ backtest ยังไม่พบ edge — ใช้ไม้เล็กหรือแค่ดูประกอบ</div>' : '';
+    const evNote = g.evidence ? `<div class="sg-warn">ผลทดสอบย้อนหลังของกฎนี้: ${esc(g.evidence.note)} — ยังไม่ใช่ edge ใช้ไม้เล็ก</div>` : '';
+    const head = (tag) => `<div class="sg-h"><span class="sg-side" style="background:${col}">${buy ? 'ซื้อ' : 'ขาย'}</span>${tag}</div>`;
+
+    if (g.kind === 'watch') {
+      return `<div class="sg sg-watch${big ? ' sg-big' : ''}">
+        ${head(`<span class="sg-o">เฝ้าดู · ยังไม่มีจุดเข้า</span>${g.atZone ? '<span class="sg-k at">ราคาถึงโซนแล้ว</span>' : '<span class="sg-k">รอราคาไปถึงโซน</span>'}`)}
+        <div class="sg-zone"><span>โซนที่เฝ้า</span><b class="num">${fmt(g.zone)}</b><em>${g.atZone ? 'ราคาอยู่ที่โซนแล้ว' : 'ห่าง ' + diff(g.zone, t.price)}</em></div>
+        <div class="sg-step">
+          <div class="${g.atZone ? 'done' : ''}">1. ราคา${buy ? 'ลง' : 'ขึ้น'}ไปถึงโซน ${fmt(g.zone)}</div>
+          <div>2. เกิดแท่งกลับตัว${buy ? 'ขึ้น' : 'ลง'}ปิด (ไส้ยาว / กลืนกิน)</div>
+          <div>3. ระบบจะบอกจุดเข้า · SL · TP ทันที</div>
+        </div>
+        <details class="sg-why"><summary>ทำไมโซนนี้</summary><ul><li>${esc(g.zoneWhy)}</li><li>ฝั่ง${sideTh(g.side)}ตามทิศทางของกรอบใหญ่</li></ul></details>
+      </div>`;
+    }
+
+    const tag = g.kind === 'confirmed'
+      ? `<span class="sg-o">${esc(g.patternTh)}</span><span class="sg-k ok">ยืนยันแล้ว · เข้าได้</span>`
+      : '<span class="sg-o">สัญญาณโมเดล</span><span class="sg-k ok">ครบเงื่อนไข · เข้าได้</span>';
+    const when = g.kind === 'confirmed' ? `<span>แท่งปิดเมื่อ ${esc(String(g.candleTime).slice(5, 16))} (UTC)</span>` : '';
     return `<div class="sg ${buy ? 'sg-buy' : 'sg-sell'}${big ? ' sg-big' : ''}">
-      <div class="sg-h">
-        <span class="sg-side" style="background:${col}">${buy ? 'ซื้อ' : 'ขาย'}</span>
-        <span class="sg-o">${esc(g.order)}</span>${badge}
-      </div>
+      ${head(tag)}
       <div class="sg-g">
         <div><span>จุดเข้า</span><b class="num">${fmt(g.entry)}</b></div>
         <div><span style="color:var(--sell)">SL</span><b class="num">${fmt(g.sl)}</b></div>
         <div><span style="color:var(--buy)">TP1</span><b class="num">${fmt(g.tp1)}</b></div>
         <div><span style="color:var(--buy)">TP2</span><b class="num">${fmt(g.tp2)}</b></div>
       </div>
-      <div class="sg-f">${dist}<span>R:R <b class="num">1:${g.rr1 != null ? Number(g.rr1).toFixed(1) : '—'}</b> · เสี่ยง <b class="num">${fmt(Math.abs(g.entry - g.sl))}</b></span></div>
-      ${ev}
+      <div class="sg-f">${when}<span>R:R <b class="num">1:${g.rr1 != null ? Number(g.rr1).toFixed(1) : '—'}</b> · เสี่ยง <b class="num">${fmt(Math.abs(g.entry - g.sl))}</b></span></div>
+      ${evNote}
       <details class="sg-why"><summary>ทำไมจุดนี้</summary><ul>
         <li>เข้า: ${esc(g.entryWhy)}</li><li>SL: ${esc(g.slWhy)}</li><li>TP: ${esc(g.tpWhy)}</li>
-        ${g.kind === 'limit' ? '<li>วิธีที่ปลอดภัยกว่า: รอให้ราคาถึงจุดเข้าแล้วเกิดแท่งกลับตัวก่อนค่อยเข้า</li><li>การตั้ง Limit ที่แนวรับ/ต้านแบบนี้ยังไม่ได้ทดสอบย้อนหลัง</li>' : ''}
+        <li>ถ้าราคาวิ่งไปเกินครึ่งทางของความเสี่ยง หรือโดน SL สัญญาณนี้จะหายไปเอง</li>
       </ul></details>
     </div>`;
   }
