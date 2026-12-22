@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DiceStats — สถิติไฮโล (ไม่ทายผล)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f3f4f7; --surface-1: #ffffff; --surface-2: #f8f9fb; --line: #e6e8ee; --axis: #c9cdd6;
+    --text-primary: #141824; --text-secondary: #5f6676; --text-faint: #8a90a0;
+    --accent: #257de0; --accent-soft: #e8f1fc; --accent-ink: #1559a8;
+    --series-1: #257de0; --series-2: #f47230; --expected: #141824;
+    --good: #0f7a2a; --good-soft: #e6f4ea; --bad: #c0281f; --bad-soft: #fdecea;
+    --warn-bg: #fff7e2; --warn-line: #f0d48a;
+    --die: #ffffff; --die-edge: #d5d9e1; --pip: #1b1f2a; --pip-red: #d4202a;
+    --shadow: 0 1px 2px rgba(20, 24, 36, .05), 0 4px 16px rgba(20, 24, 36, .05);
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #0f1115; --surface-1: #181b21; --surface-2: #1f232b; --line: #2b3039; --axis: #474d59;
+      --text-primary: #eceef2; --text-secondary: #a2a8b5; --text-faint: #7b8190;
+      --accent: #338ced; --accent-soft: #1b2b40; --accent-ink: #8cc0f7;
+      --series-1: #338ced; --series-2: #e76624; --expected: #eceef2;
+      --good: #53c556; --good-soft: #17301d; --bad: #ff7b72; --bad-soft: #3a1c1a;
+      --warn-bg: #2c2410; --warn-line: #6e5a1e;
+      --die: #f4f5f7; --die-edge: #9aa0ab; --pip: #1b1f2a; --pip-red: #d4202a;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 14.5px/1.55 "IBM Plex Sans Thai", "Segoe UI", Tahoma, sans-serif; background: var(--bg); color: var(--text-primary); -webkit-font-smoothing: antialiased; }
+  b, strong { font-weight: 600; }
+  .muted { color: var(--text-secondary); font-size: 13px; }
+
+  /* ---------- top bar ---------- */
+  .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px; padding: 10px 24px; background: color-mix(in srgb, var(--surface-1) 85%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; }
+  .brand h1 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+  .brand p { margin: 0; font-size: 12px; color: var(--text-secondary); }
+  .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+  .pill b { color: var(--text-primary); }
+  .pill.back { text-decoration: none; color: var(--accent-ink); font-weight: 600; }
+  .pill.back:hover { background: var(--accent-soft); }
+  .pill[hidden] { display: none; }
+  .pill.live { display: none; background: var(--good-soft); border-color: transparent; color: var(--good); }
+  body.live .pill.live { display: inline-flex; }
+  .pill.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .honest { font-size: 12px; color: var(--text-secondary); }
+
+  /* ---------- layout ---------- */
+  .layout { max-width: 1440px; margin: 0 auto; padding: 20px 24px 40px; display: grid; gap: 20px; grid-template-columns: 430px minmax(0, 1fr); align-items: start; }
+  .side { position: sticky; top: 74px; max-height: calc(100vh - 90px); overflow: auto; display: grid; gap: 16px; padding-right: 2px; scrollbar-width: thin; }
+  .content { display: grid; gap: 20px; min-width: 0; }
+  .card { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; }
+  .card-h { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+  .card-h h2 { margin: 0; font-size: 15.5px; letter-spacing: -.01em; }
+  .card-h .step { width: 24px; height: 24px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12.5px; font-weight: 700; display: grid; place-items: center; }
+  .card-h .right { margin-left: auto; }
+  h3.sub { font-size: 14px; margin: 18px 0 10px; color: var(--text-primary); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+
+  /* ---------- controls ---------- */
+  button, .btn, select, input[type=number] {
+    font: inherit; font-size: 13.5px; height: 36px; border: 1px solid var(--line); background: var(--surface-1); color: var(--text-primary);
+    border-radius: 10px; padding: 0 12px; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover, .btn:hover, select:hover { border-color: var(--axis); background: var(--surface-2); }
+  button:focus-visible, select:focus-visible, input:focus-visible, .btn:focus-within { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input[type=number] { width: 84px; cursor: text; font-variant-numeric: tabular-nums; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+  label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-secondary); }
+  .field { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  .field select, .field input { width: 100%; }
+  .grid-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 4px; }
+  .grid-fields.wide { grid-template-columns: 2.2fr repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .grid-fields.wide { grid-template-columns: 1fr 1fr; } .grid-fields.wide .field:first-child { grid-column: 1 / -1; } }
+  .toggle { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-primary); cursor: pointer; }
+
+  /* ---------- capture ---------- */
+  .stage { position: relative; border: 1.5px dashed var(--axis); border-radius: 12px; background: var(--surface-2); text-align: center; overflow: hidden; }
+  .stage canvas { display: inline-block; max-width: 100%; max-height: 60vh; cursor: crosshair; touch-action: none; vertical-align: top; }
+  .empty { padding: 26px 18px; color: var(--text-secondary); font-size: 13px; text-align: left; }
+  .empty ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+  .empty .big { font-size: 14px; color: var(--text-primary); font-weight: 600; }
+  details.adv { margin-top: 6px; }
+  details.adv summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); padding: 4px 0; }
+  #readOut:empty { display: none; }
+  #readOut { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
+
+  /* ---------- dice & chips ---------- */
+  svg.die { display: inline-block; vertical-align: middle; flex: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .12)); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface-1); border-radius: 10px; padding: 4px 8px; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .chip .d { display: inline-flex; gap: 2px; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 1px 8px 1px 6px; border-radius: 99px; background: color-mix(in srgb, var(--c) 13%, transparent); color: var(--text-primary); }
+  .tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+  .tag.H { --c: var(--series-1); } .tag.L { --c: var(--series-2); } .tag.T { --c: var(--text-faint); }
+  .dice-btns { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .dice-btns button { height: 48px; justify-content: center; padding: 0; border-radius: 12px; }
+  .dice-btns button:active { transform: scale(.95); }
+  #history { max-height: 340px; overflow: auto; padding: 2px; }
+  .history-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; font-size: 13px; color: var(--text-secondary); }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tools button, .tools .btn { height: 32px; font-size: 12.5px; padding: 0 10px; }
+  #pending:empty { display: none; }
+  #pending { display: inline-flex; gap: 4px; align-items: center; }
+
+  /* ---------- hero: next round ---------- */
+  .hero { padding: 22px 24px; }
+  .hero-top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .hero-top h2 { margin: 0; font-size: 19px; letter-spacing: -.015em; }
+  .next { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .next .tile { border: 1px solid var(--line); background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+  .next .tile b { display: block; font-size: 30px; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .next .bar { height: 6px; border-radius: 99px; background: var(--line); margin-top: 8px; overflow: hidden; }
+  .next .bar i { display: block; height: 100%; width: var(--v); background: var(--c, var(--accent)); border-radius: 99px; }
+  .next .note { grid-column: 1 / -1; font-size: 13px; color: var(--text-secondary); padding: 10px 14px; border-radius: 12px; background: var(--surface-2); }
+  .ev { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; font-weight: 600; }
+  .ev.neg { background: var(--bad-soft); color: var(--bad); } .ev.pos { background: var(--good-soft); color: var(--good); }
+  .facepick { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: linear-gradient(135deg, var(--surface-2), var(--surface-1)); }
+  .facepick > div:not(:last-child) { display: grid; justify-items: center; gap: 2px; font-size: 13px; }
+  .facepick b { font-size: 14px; }
+  #facePick > p { margin: 10px 2px 0; font-size: 13px; }
+  .faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .faces .tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 8px; display: grid; justify-items: center; gap: 4px; background: var(--surface-2); text-align: center; }
+  .faces .tile b { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- tabs ---------- */
+  .tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-1); border: 1px solid var(--line); box-shadow: var(--shadow); overflow-x: auto; position: sticky; top: 64px; z-index: 5; }
+  .tabs button { flex: 1; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--text-secondary); font-weight: 500; justify-content: center; white-space: nowrap; }
+  .tabs button:hover { background: var(--surface-2); color: var(--text-primary); }
+  .tabs button[aria-selected=true] { background: var(--accent); color: #fff; font-weight: 600; }
+  .panel[hidden] { display: none; }
+
+  /* ---------- analysis ---------- */
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12px; background: var(--surface-2); }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td, table tr:hover td { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+  td.num, th.num { text-align: right; }
+  td button { height: 30px; font-size: 12.5px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  .ok { color: var(--good); } .flag { color: var(--bad); font-weight: 600; }
+  .charts { display: grid; grid-template-columns: 1fr 1.6fr; gap: 20px; }
+  svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+  svg .val { fill: var(--text-primary); }
+  .tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1); padding: 6px 10px; border-radius: 8px; font-size: 12px; display: none; z-index: 50; white-space: pre; box-shadow: var(--shadow); }
+  .bt { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 14px; }
+  .bt > div { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--surface-2); min-width: 0; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+  .kv span:nth-child(odd) { color: var(--text-secondary); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+  #autoOut .next { grid-template-columns: 1.2fr 1fr 1fr !important; margin-bottom: 12px; }
+  #autoOut .next .tile b { font-size: 20px; }
+
+  @media (max-width: 1100px) {
+    .layout { grid-template-columns: 1fr; }
+    .side { position: static; max-height: none; overflow: visible; }
+    .tabs { top: 58px; }
+  }
+  @media (max-width: 700px) {
+    .layout { padding: 12px; }
+    .topbar { padding: 8px 12px; }
+    .brand p, .honest { display: none; }
+    .charts, .bt { grid-template-columns: 1fr; }
+    .next { gap: 8px; }
+    .next .tile { padding: 10px; }
+    .next .tile b { font-size: 22px; }
+    .facepick { gap: 14px; padding: 14px; }
+    .facepick svg.die { width: 50px; height: 50px; }
+    .hero { padding: 18px 16px; }
+    #autoOut .next { grid-template-columns: 1fr !important; }
+    .faces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo"><svg width="20" height="20" viewBox="0 0 100 100" aria-hidden="true"><rect x="6" y="6" width="88" height="88" rx="22" fill="#fff"/><circle cx="30" cy="30" r="10" fill="#257de0"/><circle cx="50" cy="50" r="10" fill="#257de0"/><circle cx="70" cy="70" r="10" fill="#257de0"/></svg></div>
+    <div><h1>DiceStats</h1><p>สถิติไฮโล 3 ลูก</p></div>
+  </div>
+  <a class="pill back" id="backGold" href="/" hidden>← ระบบเทรดทอง</a>
+  <div class="spacer"></div>
+  <span class="honest">ไม่ทายผล — ลูกเต๋าแต่ละตาไม่ขึ้นกับตาก่อน</span>
+  <span class="pill live">กำลังอ่านอัตโนมัติ</span>
+  <span class="pill">ประวัติ <b id="histCount">0 ตา</b></span>
+</header>
+
+<div class="layout">
+  <aside class="side">
+    <section class="card">
+      <div class="card-h"><span class="step">1</span><h2>จับภาพแล้วลากกรอบ</h2></div>
+      <div class="row" style="margin-top:0">
+        <button id="btnShare" class="primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          แชร์หน้าจอเกม</button>
+        <label class="btn">เปิดรูป<input type="file" id="file" accept="image/*" hidden></label>
+        <span class="muted">หรือ Ctrl+V</span>
+      </div>
+      <div class="stage" id="stage">
+        <div class="empty" id="empty">
+          <div class="big">เริ่มใช้งานใน 3 ขั้น</div>
+          <ol>
+            <li>กด <b>แชร์หน้าจอเกม</b> แล้วเลือกแท็บหรือหน้าต่างของเกม</li>
+            <li>ลากกรอบครอบเฉพาะ <b>ลูกเต๋า</b> ในแถบประวัติ</li>
+            <li>เปิด <b>อ่านอัตโนมัติ</b> — ระบบจะเพิ่มตาใหม่ให้เอง</li>
+          </ol>
+        </div>
+        <canvas id="view" hidden></canvas>
+      </div>
+      <div class="row">
+        <button id="btnRead" disabled>อ่านกรอบ</button>
+        <label class="toggle" style="flex:1"><input type="checkbox" id="auto" disabled> อ่านอัตโนมัติทุก 2 วินาที</label>
+      </div>
+      <details class="adv">
+        <summary>ตั้งค่าการอ่าน</summary>
+        <div class="grid-fields">
+          <label class="field">1 ตา =<select id="axis"><option value="col">คอลัมน์ (3 ลูกแนวตั้ง)</option><option value="row">แถว (3 ลูกแนวนอน)</option></select></label>
+          <label class="field">ลำดับ<select id="order"><option value="ltr">ซ้าย→ขวา = เก่า→ใหม่</option><option value="rtl">ขวา→ซ้าย = เก่า→ใหม่</option></select></label>
+          <label class="field" title="อ่านไม่เจอลูกเต๋า → ลดค่า · พื้นหลังถูกอ่านเป็นลูกเต๋า → เพิ่มค่า">ความขาวหน้าเต๋า<input type="number" id="whiteTh" value="225" min="150" max="254"></label>
+        </div>
+      </details>
+      <div id="readOut"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="step">2</span><h2>ประวัติ</h2><span class="right muted" id="pending"></span></div>
+      <div class="dice-btns" id="diceBtns"></div>
+      <div class="muted" style="margin-top:6px">กรอกเอง: กดลูกเต๋า 3 ครั้ง = 1 ตา</div>
+      <div class="history-head"><span>ล่าสุดอยู่ซ้าย</span>
+        <div class="tools">
+          <button id="btnUndo">ลบตาล่าสุด</button>
+          <button id="btnExport">ส่งออก</button>
+          <label class="btn">นำเข้า<input type="file" id="importFile" accept=".csv,text/csv,text/plain" hidden></label>
+          <button id="btnClear">ล้าง</button>
+        </div>
+      </div>
+      <div class="chips" id="history"></div>
+    </section>
+  </aside>
+
+  <main class="content">
+    <section class="card hero">
+      <div class="hero-top"><h2>ตาต่อไป</h2><span class="muted">โอกาสจริงเท่าเดิมทุกตา ไม่ว่าประวัติจะเป็นอย่างไร</span></div>
+      <div class="next" id="next"></div>
+      <h3 class="sub">ตาต่อไปแทงลูกเต๋าอะไร</h3>
+      <div id="facePick"></div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="pOdds" aria-selected="true">โอกาสแต่ละเลข</button>
+      <button role="tab" data-tab="pFair" aria-selected="false">เกมยุติธรรมไหม</button>
+      <button role="tab" data-tab="pAuto" aria-selected="false">ระบบเลือกสูตร</button>
+      <button role="tab" data-tab="pTest" aria-selected="false">ทดสอบสูตร</button>
+    </nav>
+
+    <section class="card panel" id="pOdds">
+      <div class="card-h"><h2>โอกาสของแต่ละเลขในตาต่อไป (ลูกเต๋ายุติธรรม)</h2></div>
+      <div id="nextNumbers"></div>
+    </section>
+
+    <section class="card panel" id="pFair" hidden>
+      <div class="card-h"><h2>เกมยุติธรรมไหม?</h2></div>
+      <div id="statsOut"></div>
+    </section>
+
+    <section class="card panel" id="pAuto" hidden>
+      <div class="card-h"><h2>ระบบเลือกสูตรให้ จากประวัติที่แชร์</h2></div>
+      <div id="autoOut"></div>
+    </section>
+
+    <section class="card panel" id="pTest" hidden>
+      <div class="card-h"><h2>ทดสอบสูตรแทง (สูง/ต่ำ)</h2></div>
+      <div class="grid-fields wide">
+        <label class="field">สูตร<select id="strategy"></select></label>
+        <label class="field">เดินเงิน<select id="money"><option value="flat">เท่าเดิมทุกตา</option><option value="martingale">ทบเมื่อเสีย (Martingale)</option></select></label>
+        <label class="field">เงินต่อตา<input type="number" id="unit" value="10" min="1"></label>
+        <label class="field">ทบสูงสุด (ครั้ง)<input type="number" id="maxSteps" value="7" min="1" max="20"></label>
+        <label class="field">อัตราจ่าย 1 :<input type="number" id="payout" value="1" step="0.01" min="0.5" max="2"></label>
+      </div>
+      <div class="row"><label class="toggle"><input type="checkbox" id="tripleKills" checked> ออกตอง = สูง/ต่ำ เสีย</label><span class="muted">ตั้งให้ตรงกติกาเว็บที่เล่น</span></div>
+      <div class="bt" id="btOut"></div>
+    </section>
+  </main>
+</div>
+<div class="tip" id="tip"></div>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
