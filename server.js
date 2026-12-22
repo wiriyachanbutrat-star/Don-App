@@ -15,13 +15,14 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json({ limit: '2mb' }));
-app.use(express.static(__dirname));
+// Serve only the pages, never the project folder: it holds logs, .env and source.
+app.use('/dice', express.static(path.join(__dirname, 'dice')));
 
-app.get('/', (req, res) => {
+app.get(['/', '/app.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'app.html'));
 });
 // The previous, detailed dashboard.
-app.get('/classic', (req, res) => {
+app.get(['/classic', '/dashboard.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'dashboard.html'));
 });
 
