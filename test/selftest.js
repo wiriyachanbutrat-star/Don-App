@@ -386,5 +386,34 @@ function check(name, cond, detail) {
   check('suggest: no side → no suggestion', suggest({ side: null, price: 2000, atr: 5, lv }) === null);
 }
 
+// ---- entry email --------------------------------------------------------
+{
+  const { entryOf, alertKey, formatAlert } = require('../lib/entryAlert');
+  const plan = {
+    interval: '30min', style: 'เดย์เทรด ตามเทรนด์', price: 3594.65, candleTime: '2026-12-22 07:30:00',
+    trend: { word: 'ขาลง' },
+    suggestion: { kind: 'confirmed', side: 'SELL', order: 'Sell', entry: 3595.07, sl: 3606.01, tp1: 3578.66, tp2: 3567.72,
+      rr1: 1.5, pattern: 'pin', patternTh: 'แท่งไส้ยาว (Pin bar)', candleTime: '2026-12-22 07:30:00', zone: 3596 },
+  };
+  const key = alertKey('XAU', plan);
+  check('email: confirmed card gives a key', key === 'XAU|30min|SELL|2026-12-22 07:30:00|3595.07', key);
+  check('email: watching a zone sends nothing', alertKey('XAU', { ...plan, suggestion: { kind: 'watch', side: 'SELL', zone: 3600 } }) === null);
+  check('email: stale plan sends nothing', entryOf({ ...plan, stale: true }) === null);
+  const m = formatAlert({ asset: 'XAU', assetLabel: 'XAU/USD', plan, lot: 0.01 });
+  check('email: subject has side, TF and entry', /ขาย XAU\/USD M30 @ 3595\.07/.test(m.subject), m.subject);
+  check('email: SL loss at 0.01 lot = −$10.94', m.text.includes('−$10.94'), m.text);
+  check('email: TP1 profit at 0.01 lot = +$16.41', m.text.includes('+$16.41'));
+
+  const { tradeKey, groupByTrade } = require('../lib/entryAlert');
+  const h1 = { ...plan, interval: '1h', suggestion: { ...plan.suggestion, sl: 3606.39, candleTime: '2026-12-22 07:00:00' } };
+  const other = { ...plan, interval: '4h', suggestion: { ...plan.suggestion, entry: 3601 } };
+  check('email: same side+entry on M30 and H1 is one trade', tradeKey('XAU', plan) === tradeKey('XAU', h1));
+  const g = groupByTrade('XAU', [plan, h1, other]);
+  check('email: grouped into 2 trades, M30+H1 together', g.length === 2 && g[0].plans.length === 2 && g[1].plans.length === 1);
+  const gm = formatAlert({ asset: 'XAU', assetLabel: 'XAU/USD', plans: g[0].plans, lot: 0.01 });
+  check('email: grouped subject names both TFs', gm.subject.includes('M30+H1'), gm.subject);
+  check('email: grouped body keeps each TF SL', gm.text.includes('3606.01') && gm.text.includes('3606.39'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

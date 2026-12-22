@@ -1,6 +1,7 @@
 'use strict';
 
 require('dotenv').config();
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const nodemailer = require('nodemailer');
@@ -9,6 +10,7 @@ const { ASSETS, VALID_INTERVALS, getAnalysis, getLongSeries, getHistory } = requ
 const { assetConfig, higherInterval, trendInterval } = require('./lib/strategy');
 const { getCommentary, MODEL: AI_MODEL } = require('./lib/aiCommentary');
 const { buildTfPlan } = require('./lib/tfPlan');
+const { alertKey, tradeKey, groupByTrade, formatAlert } = require('./lib/entryAlert');
 const { runBacktest, runInstitutionalBacktest, runTriggerBacktest, runMeanReversionBacktest, runLqSniperBacktest, runMa200FadeBacktest } = require('./lib/backtest');
 
 const app = express();
@@ -242,65 +244,86 @@ app.get('/api/plan', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Email alerts — polls one asset/interval server-side and mails only on a
-// *change* into (or of direction within) a tradable BUY/SELL. Never repeats
-// the same signal, never mails on WAIT. All optional: no env vars → disabled.
+// Email alerts — the plan page's "เข้าได้" card. Every 5 minutes builds the
+// plan for each EMAIL_TFS timeframe (same data and cache as /api/plan) and
+// mails once per confirmed setup. Sent keys are kept in .cache so a restart
+// does not resend. All optional: no EMAIL_USER / EMAIL_APP_PASSWORD → off.
 // ---------------------------------------------------------------------------
 const EMAIL_USER = process.env.EMAIL_USER;
 const EMAIL_APP_PASSWORD = process.env.EMAIL_APP_PASSWORD;
 const EMAIL_TO = process.env.EMAIL_TO || EMAIL_USER;
 const EMAIL_ASSET = pickAsset(process.env.EMAIL_ASSET);
-// Default 4h, not 1h: the 3000-bar backtest shows 4h has real positive
-// expectancy (~+0.23R/trade, PF 1.48) while 1h is roughly break-even.
-const EMAIL_INTERVAL = VALID_INTERVALS.includes(process.env.EMAIL_INTERVAL) ? process.env.EMAIL_INTERVAL : '4h';
-const EMAIL_CHECK_MS = 15 * 60 * 1000;
+const EMAIL_TFS = (process.env.EMAIL_TFS || '15min,30min,1h,4h')
+  .split(',').map(x => x.trim()).filter(x => PLAN_INTERVALS.includes(x) && x !== '1day');
+const EMAIL_LOT = Number(process.env.EMAIL_LOT) > 0 ? Number(process.env.EMAIL_LOT) : 0.01;
+const EMAIL_LINK = process.env.EMAIL_LINK || `http://localhost:${PORT}/`;
+const EMAIL_CHECK_MS = 5 * 60 * 1000;
+const SENT_FILE = path.join(__dirname, '.cache', 'email-sent.json');
 
 const mailer = (EMAIL_USER && EMAIL_APP_PASSWORD)
   ? nodemailer.createTransport({ service: 'gmail', auth: { user: EMAIL_USER, pass: EMAIL_APP_PASSWORD } })
   : null;
 
-let lastEmailedDirection = null;
-
-async function checkAndSendSignalEmail() {
-  if (!mailer) return;
+let sentKeys = [];
+try { sentKeys = JSON.parse(fs.readFileSync(SENT_FILE, 'utf8')); } catch { sentKeys = []; }
+function rememberSent(key) {
+  sentKeys = [...sentKeys, key].slice(-200);
   try {
-    const d = await getAnalysis(EMAIL_ASSET, EMAIL_INTERVAL);
-    const s = d.signal;
-    if (!s.tradable || !s.direction) { lastEmailedDirection = null; return; }
-    // Dedupe on the setup (direction + S/R zone), not just direction, so the
-    // same setup in the same place isn't re-alerted after a WAIT blip.
-    const key = s.setupId || s.direction;
-    if (key === lastEmailedDirection) return;
-    lastEmailedDirection = key;
+    fs.mkdirSync(path.dirname(SENT_FILE), { recursive: true });
+    fs.writeFileSync(SENT_FILE, JSON.stringify(sentKeys));
+  } catch (e) { console.error('[email] could not save sent list:', e.message); }
+}
 
-    const L = d.levels;
-    await mailer.sendMail({
-      from: EMAIL_USER,
-      to: EMAIL_TO,
-      subject: `[Gold] ${s.direction} ${d.assetLabel} @ ${d.price.toFixed(2)} — Setup ${s.score}/9 (${EMAIL_INTERVAL})`,
-      text: [
-        `สัญญาณ: ${s.direction} — Setup ${s.score}/9 (${s.tier})`,
-        `สินทรัพย์: ${d.assetLabel} — Entry ${EMAIL_INTERVAL} / Structure ${d.stack.structure} / Trend ${d.stack.trend}`,
-        `ราคาปัจจุบัน: ${d.price.toFixed(2)}`,
-        `เทรนด์ ${d.stack.trend}: ${d.indicators.trendTF.label} · โครงสร้าง ${d.stack.structure}: ${d.indicators.structureTF.label}`,
-        L.entry != null ? `Entry ${L.entry.toFixed(2)} · SL ${L.sl.toFixed(2)} · TP ${L.tp.toFixed(2)} (${L.riskReward}, SL ${L.slBasis})` : '',
-        '',
-        'เหตุผล:',
-        ...s.reasons.map(r => '- ' + r),
-        '',
-        'อีเมลอัตโนมัติ — ไม่ใช่คำแนะนำการลงทุน ตรวจสอบก่อนเทรดจริงเสมอ',
-      ].filter(Boolean).join('\n'),
-    });
-    console.log(`[email] sent ${s.direction} alert for ${EMAIL_ASSET}/${EMAIL_INTERVAL}`);
-  } catch (err) {
-    console.error('[email] check failed:', err.message);
+let emailCheckRunning = false;
+async function checkAndSendEntryEmails() {
+  if (!mailer || emailCheckRunning || !process.env.TWELVE_DATA_API_KEY) return;
+  emailCheckRunning = true;
+  try {
+    // 1) Read every timeframe first, so TFs confirming the same trade share one email.
+    const fresh = [];
+    for (const interval of EMAIL_TFS) {
+      try {
+        const a = await getAnalysis(EMAIL_ASSET, interval);
+        if (a.stale) continue;
+        const plan = buildTfPlan(a);
+        const key = alertKey(EMAIL_ASSET, plan);
+        if (!key) continue;
+        const tKey = tradeKey(EMAIL_ASSET, plan);
+        if (sentKeys.includes(key)) {
+          // Already mailed for this TF: the trade counts as mailed too.
+          if (!sentKeys.includes(tKey)) rememberSent(tKey);
+          continue;
+        }
+        fresh.push(plan);
+      } catch (err) {
+        console.error(`[email] ${interval} check failed:`, err.message);
+      }
+    }
+    // 2) One email per trade (side + entry). A trade mailed earlier from
+    //    another TF is not mailed again; its new TF is just marked as sent.
+    for (const { key: tKey, plans } of groupByTrade(EMAIL_ASSET, fresh)) {
+      const tfKeys = plans.map(p => alertKey(EMAIL_ASSET, p));
+      if (sentKeys.includes(tKey)) { tfKeys.forEach(rememberSent); continue; }
+      try {
+        const { subject, text } = formatAlert({
+          asset: EMAIL_ASSET, assetLabel: ASSETS[EMAIL_ASSET].label, plans, lot: EMAIL_LOT, url: EMAIL_LINK,
+        });
+        await mailer.sendMail({ from: EMAIL_USER, to: EMAIL_TO, subject, text });
+        [tKey, ...tfKeys].forEach(rememberSent);
+        console.log(`[email] sent ${plans[0].suggestion.side} ${EMAIL_ASSET} ${plans.map(p => p.interval).join('+')} @ ${plans[0].suggestion.entry}`);
+      } catch (err) {
+        console.error(`[email] send failed (${plans.map(p => p.interval).join('+')}):`, err.message);
+      }
+    }
+  } finally {
+    emailCheckRunning = false;
   }
 }
 
 if (mailer) {
-  setInterval(checkAndSendSignalEmail, EMAIL_CHECK_MS);
-  checkAndSendSignalEmail();
-  console.log(`[email] alerts on for ${EMAIL_ASSET}/${EMAIL_INTERVAL} → ${EMAIL_TO}`);
+  setInterval(checkAndSendEntryEmails, EMAIL_CHECK_MS);
+  setTimeout(checkAndSendEntryEmails, 20 * 1000);
+  console.log(`[email] entry alerts on for ${EMAIL_ASSET} ${EMAIL_TFS.join('/')} → ${EMAIL_TO}`);
 } else {
   console.log('[email] alerts disabled — set EMAIL_USER and EMAIL_APP_PASSWORD to enable.');
 }
