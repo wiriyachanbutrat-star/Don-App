@@ -237,20 +237,12 @@
     renderNextNumbers();
   }
 
-  // how many dice the panel shows: 1, 2 or 3
-  const faceCount = () => [1, 2, 3].includes(+settings.faceCount) ? +settings.faceCount : 2;
   // chance that every given face shows on the three dice of one fair round (counted over all 216 rolls)
   function allShowP(faces) {
     let hit = 0;
     for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) for (let c = 1; c <= 6; c++) if (faces.every((f) => f === a || f === b || f === c)) hit++;
     return hit / 216;
   }
-  const paintFaceCount = () => document.querySelectorAll('#faceCount [data-fc]').forEach((b) => b.setAttribute('aria-checked', +b.dataset.fc === faceCount()));
-  $('faceCount').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-fc]'); if (!b) return;
-    settings.faceCount = +b.dataset.fc; save(); paintFaceCount(); renderFacePick();
-  });
-  paintFaceCount();
 
   // what the sound says about the round in play; a side only once the sound test proves it beats luck
   function soundLine() {
@@ -283,15 +275,22 @@
     const rule = `<p>สูตรในแท็บทดสอบสูตร "${C.STRATEGIES[active].name}" → ตาต่อไปสูตรนี้แทง: <b>${side ? (side === 'H' ? 'สูง' : 'ต่ำ') : 'ไม่แทง (ยังไม่เข้าเงื่อนไข)'}</b>
       <span class="muted">(โอกาสชนะ ${pct(C.theory(settings).pWin)} เท่ากับแทงอีกข้าง)</span></p>`;
     if (!s.n) { $('facePick').innerHTML = `<p class="muted">เพิ่มประวัติก่อน แล้วหน้าลูกเต๋าจะขึ้นที่นี่</p>${rule}`; return; }
-    // the most frequent faces (1, 2 or 3 as chosen); a proven face always comes first
-    const top = s.faces.slice().sort((a, b) => b.proven - a.proven || b.count - a.count || a.face - b.face).slice(0, faceCount());
+    // the most frequent faces; a proven face always comes first. One row each for 1, 2 and 3 dice.
+    const ranked = s.faces.slice().sort((a, b) => b.proven - a.proven || b.count - a.count || a.face - b.face);
     const verdict = p ? `<b class="ok">เลข ${s.faces.filter((x) => x.proven).map((x) => x.face).join(', ')} ออกเกินปกติอย่างมีหลักฐาน</b> — ตรวจก่อนว่าโปรแกรมอ่านลูกเต๋าถูก`
       : s.n < s.minRounds ? `<b class="flag">ยังไม่มีหลักฐานว่าได้เปรียบ</b> — มี ${s.n} จาก ${s.minRounds} ตาที่ต้องใช้ตรวจ`
         : '<b class="flag">ไม่ได้เปรียบ — ออกบ่อยระดับนี้เป็นเรื่องดวง</b>';
     $('facePick').innerHTML = `
-      <div class="tile facepick">${top.map((x) => `<div style="text-align:center">${DIE(x.face, 64)}<b>เลข ${x.face}</b><span class="muted">${x.count} ลูก (${pct(x.rate)})</span></div>`).join('')}
-        <div style="flex:1 1 300px"><span class="muted">${top.length > 1 ? top.length + ' ' : ''}เลขที่ออกบ่อยสุดใน ${s.n} ตาที่ผ่านมา (${s.n * 3} ลูก, ปกติเลขละ 16.7%)</span><br>
-          ${verdict}<br><span class="muted">ไม่ใช่คำทาย — ถ้าลูกเต๋ายุติธรรม แต่ละเลขมีโอกาสออกตาต่อไป ${pct(pAny)} เท่ากันทั้ง 6 เลข ${top.length > 1 ? `และโอกาสออกทั้ง ${top.length} เลขนี้ในตาเดียวกันคือ ${pct(allShowP(top.map((x) => x.face)))}` : ''}</span></div></div>
+      <div class="fp">
+        <div class="fp-head"><span class="muted">เลขที่ออกบ่อยสุดใน ${s.n} ตาที่ผ่านมา (${s.n * 3} ลูก, ปกติเลขละ 16.7%)</span><br>${verdict}</div>
+        ${[1, 2, 3].map((k) => {
+          const top = ranked.slice(0, k);
+          return `<div class="fp-row"><span class="fp-k">${k} ลูก</span>
+            <span class="fp-dice">${top.map((x) => `<span class="fp-die">${DIE(x.face, 46)}<b>เลข ${x.face}</b><span class="muted">${x.count} ลูก · ${pct(x.rate)}</span></span>`).join('')}</span>
+            <span class="fp-p"><span class="muted">${k === 1 ? 'โอกาสออกตาต่อไป' : `โอกาสออกครบ ${k} เลขในตาเดียว`}</span><b>${pct(allShowP(top.map((x) => x.face)))}</b></span></div>`;
+        }).join('')}
+        <div class="fp-foot muted">ไม่ใช่คำทาย — ตัวเลขโอกาสคิดจากลูกเต๋ายุติธรรม ทุกเลขมีโอกาสออกตาต่อไป ${pct(pAny)} เท่ากัน ไม่ว่าในอดีตจะออกบ่อยแค่ไหน</div>
+      </div>
       ${rule}
       ${soundLine()}
       <p class="muted">ถ้าลูกเต๋ายุติธรรม แทงเลขเดี่ยวเสียเฉลี่ย ${fairEv} ต่อเงินที่แทง ไม่ว่าเลือกเลขไหน (คิดที่อัตราจ่าย 1, 2, 3 เท่า เมื่อออก 1, 2, 3 ลูก)</p>`;
