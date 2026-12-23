@@ -144,6 +144,11 @@
   .tabs button:hover { background: var(--surface-2); color: var(--text-primary); }
   .tabs button[aria-selected=true] { background: var(--accent); color: #fff; font-weight: 600; }
   .panel[hidden] { display: none; }
+  .sub-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 10px; }
+  .sub-row h3.sub { margin: 0; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+  .seg button { height: 30px; border: 0; background: transparent; border-radius: 8px; font-size: 13px; color: var(--text-secondary); padding: 0 12px; }
+  .seg button[aria-checked=true] { background: var(--surface-1); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
   .meter { display: inline-block; width: 160px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; vertical-align: middle; }
   .meter i { display: block; height: 100%; width: 0; background: var(--good); transition: width .12s; }
 
@@ -262,7 +267,10 @@
     <section class="card hero">
       <div class="hero-top"><h2>ตาต่อไป</h2><span class="muted">โอกาสจริงเท่าเดิมทุกตา ไม่ว่าประวัติจะเป็นอย่างไร</span></div>
       <div class="next" id="next"></div>
-      <h3 class="sub">ตาต่อไปแทงลูกเต๋าอะไร</h3>
+      <div class="sub-row"><h3 class="sub">ตาต่อไปแทงลูกเต๋าอะไร</h3>
+        <div class="seg" id="faceCount" role="radiogroup" aria-label="จำนวนลูกเต๋าที่แสดง">
+          <button data-fc="1" role="radio">1 ลูก</button><button data-fc="2" role="radio">2 ลูก</button><button data-fc="3" role="radio">3 ลูก</button>
+        </div></div>
       <div id="facePick"></div>
     </section>
 
