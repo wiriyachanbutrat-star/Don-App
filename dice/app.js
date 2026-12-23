@@ -97,12 +97,13 @@
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         // ask for full resolution: a downscaled capture makes small dice unreadable
-        video: { frameRate: 5, width: { ideal: 3840 }, height: { ideal: 2160 }, resizeMode: 'none' }, audio: false,
+        video: { frameRate: 5, width: { ideal: 3840 }, height: { ideal: 2160 }, resizeMode: 'none' }, audio: true,
       });
       const v = document.createElement('video');
       v.muted = true; v.srcObject = stream; await v.play();
       stream.getVideoTracks()[0].addEventListener('ended', () => { $('auto').checked = false; document.body.classList.remove('live'); });
       setSource(v);
+      startListening(stream);
     } catch (e) { $('readOut').textContent = 'แชร์หน้าจอไม่สำเร็จ: ' + e.message; }
   };
   function loadImageBlob(blob) {
@@ -181,6 +182,7 @@
       }
       mergedKey = key;
       if (m.added.length) addRounds(m.added);
+      pairSound(m.added);
       showRead(res, `<div class="muted">อัตโนมัติ: เพิ่ม ${m.added.length} ตาใหม่ เวลา ${new Date().toLocaleTimeString('th-TH')}</div>`);
     }, 2000);
   };
@@ -483,6 +485,106 @@
       else { renderNext(); renderFacePick(); renderBacktest(); if (id !== 'strategy') renderAuto(); }
     });
   });
+
+  // ---------- sound listening ----------
+  // Keeps one sound fingerprint per round (the loudest sound since the previous round) next to its result,
+  // so the sound test can check whether the sound tells the side. Nothing is recorded or uploaded.
+  const SKEY = 'dicestats.sound.v1', NB = 24;
+  let soundPairs = JSON.parse(localStorage.getItem(SKEY) || '[]');
+  const saveSound = () => localStorage.setItem(SKEY, JSON.stringify(soundPairs.slice(-3000)));
+  let audio = null;
+  function startListening(stream) {
+    if (audio) { audio.ctx.close(); audio = null; }
+    const track = stream.getAudioTracks()[0];
+    if (!track) { renderSound(); return; }
+    const ctx = new AudioContext();
+    ctx.resume();
+    const src = ctx.createMediaStreamSource(new MediaStream([track]));
+    const an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
+    const sp = ctx.createScriptProcessor(2048, 1, 1);
+    const mute = ctx.createGain(); mute.gain.value = 0; // process without playing the sound twice
+    src.connect(an); src.connect(sp); sp.connect(mute); mute.connect(ctx.destination);
+    const spec = new Float32Array(an.frequencyBinCount), binHz = ctx.sampleRate / an.fftSize;
+    const edges = Array.from({ length: NB + 1 }, (_, i) => 100 * 120 ** (i / NB)); // 100 Hz – 12 kHz, log spaced
+    const bandOf = Array.from(spec, (_, b) => edges.findIndex((e, i) => i < NB && b * binHz >= e && b * binHz < edges[i + 1]));
+    audio = { ctx, level: -100, floor: -60, events: [], cur: null };
+    sp.onaudioprocess = (e) => {
+      const x = e.inputBuffer.getChannelData(0);
+      let s = 0;
+      for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+      const lv = 10 * Math.log10(s / x.length + 1e-12);
+      audio.level = lv;
+      audio.floor = Math.max(-70, lv < audio.floor ? lv : audio.floor + 0.02);
+      if (!audio.cur && lv > audio.floor + 12) audio.cur = { t: Date.now(), energy: 0, blocks: 0, used: 0, bands: new Float64Array(NB), quiet: 0 };
+      const c = audio.cur;
+      if (!c) return;
+      c.energy += s; c.blocks++;
+      if (c.used < 24) { // fingerprint the first second of the sound
+        an.getFloatFrequencyData(spec);
+        for (let b = 0; b < spec.length; b++) if (bandOf[b] >= 0) c.bands[bandOf[b]] += 10 ** (spec[b] / 10);
+        c.used++;
+      }
+      c.quiet = lv < audio.floor + 6 ? c.quiet + 1 : 0;
+      if (c.quiet >= 5 || c.blocks > 400) {
+        if (c.blocks >= 3) audio.events = audio.events.concat(c).slice(-50);
+        audio.cur = null;
+      }
+    };
+    track.addEventListener('ended', () => { ctx.close(); audio = null; renderSound(); });
+    renderSound();
+  }
+  function pairSound(rs) {
+    if (!audio || !rs.length) return;
+    const recent = audio.events.filter((e) => e.t > Date.now() - 60000);
+    audio.events = [];
+    if (rs.length !== 1 || !recent.length) return; // several rounds at once: cannot tell which sound is whose
+    const ev = recent.reduce((a, b) => (b.energy > a.energy ? b : a));
+    const db = Array.from(ev.bands, (v) => 10 * Math.log10(v / ev.used + 1e-12));
+    const m = db.reduce((a, b) => a + b, 0) / NB;
+    const r = rs[0];
+    soundPairs.push({ f: db.map((v) => +(v - m).toFixed(2)).concat(+(10 * Math.log10(ev.energy / ev.blocks / 2048 + 1e-12)).toFixed(2), +Math.log2(ev.blocks).toFixed(3)),
+      side: C.sideOf(r), sum: C.sumOf(r), at: Date.now() });
+    saveSound(); renderSound();
+  }
+  let soundCache = { n: -1, res: null };
+  function renderSound() {
+    const n = soundPairs.length;
+    const live = audio
+      ? `<span class="tag H">กำลังฟังเสียง</span> <span class="meter"><i id="soundMeter"></i></span> <span class="muted">เสียงที่รอจับคู่ ${audio.events.length}</span>`
+      : '<span class="tag T">ยังไม่ได้ฟังเสียง</span> <span class="muted">กดแชร์หน้าจอเกม → เลือกแท็บ Chrome ของเกม → ติ๊ก "แชร์เสียงในแท็บด้วย"</span>';
+    $('soundLive').innerHTML = `<div class="row" style="margin-top:0">${live}</div>
+      <p class="muted">ต้องเปิด "อ่านอัตโนมัติ" ด้วย ระบบจับคู่เสียงที่ดังสุดกับตาที่อ่านได้ทีละตา · วางหน้านี้ไว้ในหน้าต่างที่มองเห็น ไม่ซ่อนหลังแท็บอื่น ไม่เช่นนั้นเบราว์เซอร์จะชะลอการอ่าน · ไม่มีการอัดหรือส่งเสียงไปที่ไหน เก็บแค่ลายความถี่ในเบราว์เซอร์นี้</p>`;
+    if (n < 30) { $('soundOut').innerHTML = `<div class="warn">จับคู่เสียงได้ ${n} ตา — ต้องมีอย่างน้อย 30 ตาถึงจะเริ่มทดสอบ (แนะนำ 100–200 ตา)</div>`; return; }
+    if (soundCache.n !== n) soundCache = { n, res: C.soundTest(soundPairs) };
+    const t = soundCache.res;
+    const leak = t.p < 0.01 && n >= 100;
+    $('soundOut').innerHTML = `
+      <div class="next" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="tile"><span class="muted">เสียงแต่ละตาเหมือนกันแค่ไหน</span><b>${pct(Math.max(0, t.sameness), 0)}</b><span class="muted">${t.sameness > 0.95 ? 'แทบเป็นเสียงเดียวกันทุกตา' : 'เสียงต่างกันบ้าง'}</span></div>
+        <div class="tile"><span class="muted">ใช้เสียงทายสูง/ต่ำ (ตาที่ยังไม่เห็น)</span><b>${pct(t.acc)}</b><span class="muted">ทายข้างที่ออกบ่อยกว่าทุกตาได้ ${pct(t.base)}</span></div>
+        <div class="tile"><span class="muted">เสียงบอกผลได้จริงไหม</span><b class="${leak ? 'ok' : 'flag'}">${leak ? 'มีหลักฐาน' : 'ไม่ — เสียงไม่บอกผล'}</b><span class="muted">p = ${t.p.toFixed(3)} จากการสลับผล ${t.perms} รอบ${n < 100 ? ' · ต้องมี ≥ 100 ตา' : ''}</span></div>
+      </div>
+      <p>${leak ? '<b>เสียงของตาที่ออกสูงกับต่ำต่างกันเกินดวง</b> — ทดสอบซ้ำกับข้อมูลชุดใหม่ก่อนเชื่อ เพราะอาจมาจากเสียงอื่นที่เกิดหลังรู้ผล เช่น เสียงประกาศผล'
+        : `ทายจากเสียงได้ ${pct(t.acc)} ซึ่งไม่ต่างจากการเดา — เสียงไม่มีข้อมูลเกี่ยวกับผล`}</p>
+      ${soundChart(t.profiles)}`;
+  }
+  function soundChart(pr) {
+    if (!pr.H.length || !pr.L.length) return '';
+    const W = 900, H = 160, pad = 28, all = pr.H.slice(0, NB).concat(pr.L.slice(0, NB));
+    const mn = Math.min(...all) - 1, mx = Math.max(...all) + 1;
+    const x = (i) => pad + (W - 2 * pad) * i / (NB - 1), y = (v) => 10 + (H - 40) * (1 - (v - mn) / (mx - mn));
+    const line = (p, c) => `<polyline points="${p.slice(0, NB).map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+    const lab = [0, 6, 12, 18, 23].map((i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${Math.round(100 * 120 ** (i / NB) / 100) / 10} kHz</text>`).join('');
+    return `<div class="muted" style="margin-top:12px">ลายเสียงเฉลี่ย: ตาที่ออกสูง เทียบกับตาที่ออกต่ำ (ถ้าเส้นทับกัน แปลว่าเสียงเหมือนกัน)</div>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="ลายเสียงเฉลี่ยตามความถี่">${line(pr.L, 'var(--series-2)')}${line(pr.H, 'var(--series-1)')}${lab}</svg>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>ตาที่ออกสูง</span><span><i style="background:var(--series-2)"></i>ตาที่ออกต่ำ</span></div>`;
+  }
+  setInterval(() => {
+    const m = $('soundMeter');
+    if (m && audio) m.style.width = Math.max(0, Math.min(100, (audio.level + 70) * 1.6)) + '%';
+  }, 150);
+  $('btnSoundClear').onclick = () => { if (soundPairs.length && confirm(`ล้างข้อมูลเสียง ${soundPairs.length} ตา?`)) { soundPairs = []; saveSound(); renderSound(); } };
+  renderSound();
 
   // inside the gold trading system (served at /dice/) offer the way back
   if (location.pathname.startsWith('/dice')) $('backGold').hidden = false;

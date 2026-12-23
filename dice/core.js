@@ -325,6 +325,56 @@
     return [1, 2, 3, 4, 5, 6].filter((f) => c[f]).sort((a, b) => c[b] - c[a] || a - b).slice(0, 3);
   }
 
+  // ---------- sound test ----------
+
+  /** Does the sound of a round tell its side? pairs: [{f: number[], side: 'H'|'L'}].
+   *  Leave-one-out k-nearest-neighbour guesses each round's side from the other rounds' sounds,
+   *  then the same guess is repeated with the sides shuffled to see how often luck does as well. */
+  function soundTest(pairs, opts) {
+    const k = (opts && opts.k) || 5, perms = (opts && opts.perms) || 200;
+    const n = pairs.length, d = n ? pairs[0].f.length : 0;
+    const out = { n, k, perms, acc: 0, base: 0, p: 1, sameness: 0, profiles: { H: [], L: [] } };
+    if (n < k + 2) return out;
+    // z-score every feature so loud bands do not dominate the distance
+    const mean = Array(d).fill(0), sd = Array(d).fill(0);
+    pairs.forEach((x) => x.f.forEach((v, j) => (mean[j] += v / n)));
+    pairs.forEach((x) => x.f.forEach((v, j) => (sd[j] += (v - mean[j]) ** 2 / n)));
+    const z = pairs.map((x) => x.f.map((v, j) => (sd[j] > 1e-9 ? (v - mean[j]) / Math.sqrt(sd[j]) : 0)));
+    // nearest neighbours of each round, computed once and reused for every shuffle
+    const nbrs = z.map((a, i) => z.map((b, j) => [j, i === j ? Infinity : a.reduce((s, v, t) => s + (v - b[t]) ** 2, 0)])
+      .sort((p, q) => p[1] - q[1]).slice(0, k).map((p) => p[0]));
+    const accuracy = (lab) => nbrs.reduce((s, nb, i) => {
+      const h = nb.reduce((c, j) => c + (lab[j] === 'H'), 0);
+      const guess = h * 2 === k ? lab[nb[0]] : h * 2 > k ? 'H' : 'L';
+      return s + (guess === lab[i]);
+    }, 0) / n;
+    const labels = pairs.map((x) => x.side);
+    out.acc = accuracy(labels);
+    const hShare = labels.filter((s) => s === 'H').length / n;
+    out.base = Math.max(hShare, 1 - hShare);
+    const rng = mulberry32((opts && opts.seed) || 5);
+    let atLeast = 0;
+    for (let t = 0; t < perms; t++) {
+      const sh = labels.slice();
+      for (let i = sh.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [sh[i], sh[j]] = [sh[j], sh[i]]; }
+      if (accuracy(sh) >= out.acc) atLeast++;
+    }
+    out.p = (atLeast + 1) / (perms + 1);
+    // how alike the rounds sound: mean correlation of each sound with the average sound
+    const corr = (a, b) => {
+      const ma = a.reduce((s, v) => s + v, 0) / a.length, mb = b.reduce((s, v) => s + v, 0) / b.length;
+      let sab = 0, saa = 0, sbb = 0;
+      a.forEach((v, i) => { sab += (v - ma) * (b[i] - mb); saa += (v - ma) ** 2; sbb += (b[i] - mb) ** 2; });
+      return saa && sbb ? sab / Math.sqrt(saa * sbb) : 1;
+    };
+    out.sameness = pairs.reduce((s, x) => s + corr(x.f, mean), 0) / n;
+    for (const side of ['H', 'L']) {
+      const g = pairs.filter((x) => x.side === side);
+      out.profiles[side] = g.length ? mean.map((_, j) => g.reduce((s, x) => s + x.f[j], 0) / g.length) : [];
+    }
+    return out;
+  }
+
   /** Every strategy on the whole history, best P/L first. */
   function rankStrategies(hist, opts) {
     return Object.keys(STRATEGIES)
@@ -397,6 +447,6 @@
   return {
     findDice, groupRounds, mergeOverlap, sumOf, isTriple, sideOf, SUM_P, theory,
     chiSquareP, binomTest, stats, STRATEGIES, backtest, monteCarlo, mulberry32, randomRounds,
-    bestByLuck, nextBet, topFacesForSide, binomUpper, faceEv, faceSignal, rankStrategies, walkForward, monteCarloWalkForward,
+    soundTest, bestByLuck, nextBet, topFacesForSide, binomUpper, faceEv, faceSignal, rankStrategies, walkForward, monteCarloWalkForward,
   };
 });

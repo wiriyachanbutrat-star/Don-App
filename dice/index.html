@@ -144,6 +144,8 @@
   .tabs button:hover { background: var(--surface-2); color: var(--text-primary); }
   .tabs button[aria-selected=true] { background: var(--accent); color: #fff; font-weight: 600; }
   .panel[hidden] { display: none; }
+  .meter { display: inline-block; width: 160px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; vertical-align: middle; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--good); transition: width .12s; }
 
   /* ---------- analysis ---------- */
   .warn { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
@@ -269,6 +271,7 @@
       <button role="tab" data-tab="pFair" aria-selected="false">เกมยุติธรรมไหม</button>
       <button role="tab" data-tab="pAuto" aria-selected="false">ระบบเลือกสูตร</button>
       <button role="tab" data-tab="pTest" aria-selected="false">ทดสอบสูตร</button>
+      <button role="tab" data-tab="pSound" aria-selected="false">ทดสอบเสียง</button>
     </nav>
 
     <section class="card panel" id="pOdds">
@@ -297,6 +300,11 @@
       </div>
       <div class="row"><label class="toggle"><input type="checkbox" id="tripleKills" checked> ออกตอง = สูง/ต่ำ เสีย</label><span class="muted">ตั้งให้ตรงกติกาเว็บที่เล่น</span></div>
       <div class="bt" id="btOut"></div>
+    </section>
+    <section class="card panel" id="pSound" hidden>
+      <div class="card-h"><h2>ทดสอบเสียง: เสียงบอกผลได้ไหม?</h2><button class="right" id="btnSoundClear">ล้างข้อมูลเสียง</button></div>
+      <div id="soundLive"></div>
+      <div id="soundOut"></div>
     </section>
   </main>
 </div>
