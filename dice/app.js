@@ -237,6 +237,26 @@
     renderNextNumbers();
   }
 
+  // what the sound says about the round in play; a side only once the sound test proves it beats luck
+  function soundLine() {
+    if (typeof soundPairs === 'undefined') return '';
+    const n = soundPairs.length, t = soundResult();
+    let msg;
+    if (!audio && !n) msg = '<span class="muted">ไม่ได้ฟังเสียง — แชร์แท็บเกมพร้อมเสียงเพื่อใช้แท็บทดสอบเสียง</span>';
+    else if (!t) msg = `<span class="muted">จับคู่เสียงได้ ${n} จาก ${C.SOUND_MIN_ROUNDS} ตาที่ต้องใช้ — ยังวิเคราะห์ไม่ได้</span>`;
+    else if (!soundLeaks(t)) msg = `<b class="flag">เสียงไม่บอกผล</b> <span class="muted">(ทายจากเสียงถูก ${pct(t.acc)} จาก ${n} ตา, p = ${t.p.toFixed(3)}) — ไม่ใช้เสียงในการแนะนำ</span>`;
+    else {
+      const ev = audio && audio.events.filter((e) => e.t > Date.now() - 60000).reduce((a, b) => (!a || b.energy > a.energy ? b : a), null);
+      if (!ev) msg = `<b class="ok">เสียงบอกผลได้</b> <span class="muted">(ถูก ${pct(t.acc)}, p = ${t.p.toFixed(3)}) — รอเสียงเขย่าของตาถัดไป</span>`;
+      else {
+        const g = C.soundGuess(soundPairs, soundFeature(ev));
+        msg = `<b class="ok">เสียงตานี้คล้ายตาที่ออก <span class="tag ${g.side}">${g.side === 'H' ? 'สูง' : 'ต่ำ'}</span></b>
+          <span class="muted">(${g.votes} ใน ${g.k} เสียงที่ใกล้สุด · ในอดีตทายจากเสียงถูก ${pct(t.acc)}) — ใช้ได้เฉพาะเสียงที่เกิดก่อนรู้ผล</span>`;
+      }
+    }
+    return `<p>เสียง: ${msg}</p>`;
+  }
+
   // Always shows dice: the most frequent face so far, and whether that is more than luck.
   function renderFacePick() {
     const s = C.faceSignal(history), p = s.pick;
@@ -258,6 +278,7 @@
         <div style="flex:1 1 300px"><span class="muted">2 เลขที่ออกบ่อยสุดใน ${s.n} ตาที่ผ่านมา (${s.n * 3} ลูก, ปกติเลขละ 16.7%)</span><br>
           ${verdict}<br><span class="muted">ไม่ใช่คำทาย — ถ้าลูกเต๋ายุติธรรม แต่ละเลขมีโอกาสออกตาต่อไป ${pct(pAny)} เท่ากันทั้ง 6 เลข และโอกาสออกทั้ง 2 เลขนี้ในตาเดียวกันคือ ${pct(30 / 216)}</span></div></div>
       ${rule}
+      ${soundLine()}
       <p class="muted">ถ้าลูกเต๋ายุติธรรม แทงเลขเดี่ยวเสียเฉลี่ย ${fairEv} ต่อเงินที่แทง ไม่ว่าเลือกเลขไหน (คิดที่อัตราจ่าย 1, 2, 3 เท่า เมื่อออก 1, 2, 3 ลูก)</p>`;
   }
 
@@ -526,25 +547,36 @@
       }
       c.quiet = lv < audio.floor + 6 ? c.quiet + 1 : 0;
       if (c.quiet >= 5 || c.blocks > 400) {
-        if (c.blocks >= 3) audio.events = audio.events.concat(c).slice(-50);
+        if (c.blocks >= 3) { audio.events = audio.events.concat(c).slice(-50); renderFacePick(); }
         audio.cur = null;
       }
     };
     track.addEventListener('ended', () => { ctx.close(); audio = null; renderSound(); });
     renderSound();
   }
+  // shape of the spectrum (24 bands, mean removed) + loudness + length
+  function soundFeature(ev) {
+    const db = Array.from(ev.bands, (v) => 10 * Math.log10(v / ev.used + 1e-12));
+    const m = db.reduce((a, b) => a + b, 0) / NB;
+    return db.map((v) => +(v - m).toFixed(2)).concat(+(10 * Math.log10(ev.energy / ev.blocks / 2048 + 1e-12)).toFixed(2), +Math.log2(ev.blocks).toFixed(3));
+  }
+  function soundResult() {
+    const n = soundPairs.length;
+    if (n < C.SOUND_MIN_ROUNDS) return null;
+    if (soundCache.n !== n) soundCache = { n, res: C.soundTest(soundPairs) };
+    return soundCache.res;
+  }
+  // a sound proves useful only when the shuffle test says it beats luck
+  const soundLeaks = (t) => t && t.p < 0.01 && t.acc > t.base;
   function pairSound(rs) {
     if (!audio || !rs.length) return;
     const recent = audio.events.filter((e) => e.t > Date.now() - 60000);
     audio.events = [];
     if (rs.length !== 1 || !recent.length) return; // several rounds at once: cannot tell which sound is whose
     const ev = recent.reduce((a, b) => (b.energy > a.energy ? b : a));
-    const db = Array.from(ev.bands, (v) => 10 * Math.log10(v / ev.used + 1e-12));
-    const m = db.reduce((a, b) => a + b, 0) / NB;
     const r = rs[0];
-    soundPairs.push({ f: db.map((v) => +(v - m).toFixed(2)).concat(+(10 * Math.log10(ev.energy / ev.blocks / 2048 + 1e-12)).toFixed(2), +Math.log2(ev.blocks).toFixed(3)),
-      side: C.sideOf(r), sum: C.sumOf(r), at: Date.now() });
-    saveSound(); renderSound();
+    soundPairs.push({ f: soundFeature(ev), side: C.sideOf(r), sum: C.sumOf(r), at: Date.now() });
+    saveSound(); renderSound(); renderFacePick();
   }
   let soundCache = { n: -1, res: null };
   function renderSound() {
@@ -554,15 +586,14 @@
       : '<span class="tag T">ยังไม่ได้ฟังเสียง</span> <span class="muted">กดแชร์หน้าจอเกม → เลือกแท็บ Chrome ของเกม → ติ๊ก "แชร์เสียงในแท็บด้วย"</span>';
     $('soundLive').innerHTML = `<div class="row" style="margin-top:0">${live}</div>
       <p class="muted">ต้องเปิด "อ่านอัตโนมัติ" ด้วย ระบบจับคู่เสียงที่ดังสุดกับตาที่อ่านได้ทีละตา · วางหน้านี้ไว้ในหน้าต่างที่มองเห็น ไม่ซ่อนหลังแท็บอื่น ไม่เช่นนั้นเบราว์เซอร์จะชะลอการอ่าน · ไม่มีการอัดหรือส่งเสียงไปที่ไหน เก็บแค่ลายความถี่ในเบราว์เซอร์นี้</p>`;
-    if (n < 30) { $('soundOut').innerHTML = `<div class="warn">จับคู่เสียงได้ ${n} ตา — ต้องมีอย่างน้อย 30 ตาถึงจะเริ่มทดสอบ (แนะนำ 100–200 ตา)</div>`; return; }
-    if (soundCache.n !== n) soundCache = { n, res: C.soundTest(soundPairs) };
-    const t = soundCache.res;
-    const leak = t.p < 0.01 && n >= 100;
+    if (n < C.SOUND_MIN_ROUNDS) { $('soundOut').innerHTML = `<div class="warn">จับคู่เสียงได้ ${n} ตา — ต้องมีอย่างน้อย ${C.SOUND_MIN_ROUNDS} ตาถึงจะเริ่มทดสอบ (ยิ่งมาก ยิ่งเชื่อได้ แนะนำ 100–200 ตา)</div>`; return; }
+    const t = soundResult();
+    const leak = soundLeaks(t);
     $('soundOut').innerHTML = `
       <div class="next" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="tile"><span class="muted">เสียงแต่ละตาเหมือนกันแค่ไหน</span><b>${pct(Math.max(0, t.sameness), 0)}</b><span class="muted">${t.sameness > 0.95 ? 'แทบเป็นเสียงเดียวกันทุกตา' : 'เสียงต่างกันบ้าง'}</span></div>
         <div class="tile"><span class="muted">ใช้เสียงทายสูง/ต่ำ (ตาที่ยังไม่เห็น)</span><b>${pct(t.acc)}</b><span class="muted">ทายข้างที่ออกบ่อยกว่าทุกตาได้ ${pct(t.base)}</span></div>
-        <div class="tile"><span class="muted">เสียงบอกผลได้จริงไหม</span><b class="${leak ? 'ok' : 'flag'}">${leak ? 'มีหลักฐาน' : 'ไม่ — เสียงไม่บอกผล'}</b><span class="muted">p = ${t.p.toFixed(3)} จากการสลับผล ${t.perms} รอบ${n < 100 ? ' · ต้องมี ≥ 100 ตา' : ''}</span></div>
+        <div class="tile"><span class="muted">เสียงบอกผลได้จริงไหม</span><b class="${leak ? 'ok' : 'flag'}">${leak ? 'มีหลักฐาน' : 'ไม่ — เสียงไม่บอกผล'}</b><span class="muted">p = ${t.p.toFixed(3)} จากการสลับผล ${t.perms} รอบ${n < 100 ? ` · มี ${n} ตา ยังน้อย` : ''}</span></div>
       </div>
       <p>${leak ? '<b>เสียงของตาที่ออกสูงกับต่ำต่างกันเกินดวง</b> — ทดสอบซ้ำกับข้อมูลชุดใหม่ก่อนเชื่อ เพราะอาจมาจากเสียงอื่นที่เกิดหลังรู้ผล เช่น เสียงประกาศผล'
         : `ทายจากเสียงได้ ${pct(t.acc)} ซึ่งไม่ต่างจากการเดา — เสียงไม่มีข้อมูลเกี่ยวกับผล`}</p>

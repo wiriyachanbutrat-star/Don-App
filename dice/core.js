@@ -327,19 +327,38 @@
 
   // ---------- sound test ----------
 
+  const SOUND_MIN_ROUNDS = 10;
+  // z-score scaler fitted on past sounds, so loud bands do not dominate distances
+  function soundScaler(pairs) {
+    const n = pairs.length, d = pairs[0].f.length;
+    const mean = Array(d).fill(0), sd = Array(d).fill(0);
+    pairs.forEach((x) => x.f.forEach((v, j) => (mean[j] += v / n)));
+    pairs.forEach((x) => x.f.forEach((v, j) => (sd[j] += (v - mean[j]) ** 2 / n)));
+    return { mean, scale: (f) => f.map((v, j) => (sd[j] > 1e-9 ? (v - mean[j]) / Math.sqrt(sd[j]) : 0)) };
+  }
+
+  /** Side whose past sounds are nearest to sound f: {side, votes, k}. Same rule the sound test scores. */
+  function soundGuess(pairs, f, k = 5) {
+    k = Math.min(k, pairs.length);
+    const sc = soundScaler(pairs), q = sc.scale(f);
+    const near = pairs.map((x) => [x.side, sc.scale(x.f).reduce((s, v, t) => s + (v - q[t]) ** 2, 0)])
+      .sort((a, b) => a[1] - b[1]).slice(0, k);
+    const h = near.filter((x) => x[0] === 'H').length;
+    const side = h * 2 === k ? near[0][0] : h * 2 > k ? 'H' : 'L';
+    return { side, votes: side === 'H' ? h : k - h, k };
+  }
+
   /** Does the sound of a round tell its side? pairs: [{f: number[], side: 'H'|'L'}].
    *  Leave-one-out k-nearest-neighbour guesses each round's side from the other rounds' sounds,
    *  then the same guess is repeated with the sides shuffled to see how often luck does as well. */
   function soundTest(pairs, opts) {
-    const k = (opts && opts.k) || 5, perms = (opts && opts.perms) || 200;
+    const k = Math.min((opts && opts.k) || 5, Math.max(1, pairs.length - 2)), perms = (opts && opts.perms) || 200;
     const n = pairs.length, d = n ? pairs[0].f.length : 0;
     const out = { n, k, perms, acc: 0, base: 0, p: 1, sameness: 0, profiles: { H: [], L: [] } };
-    if (n < k + 2) return out;
+    if (n < SOUND_MIN_ROUNDS) return out;
     // z-score every feature so loud bands do not dominate the distance
-    const mean = Array(d).fill(0), sd = Array(d).fill(0);
-    pairs.forEach((x) => x.f.forEach((v, j) => (mean[j] += v / n)));
-    pairs.forEach((x) => x.f.forEach((v, j) => (sd[j] += (v - mean[j]) ** 2 / n)));
-    const z = pairs.map((x) => x.f.map((v, j) => (sd[j] > 1e-9 ? (v - mean[j]) / Math.sqrt(sd[j]) : 0)));
+    const sc = soundScaler(pairs), mean = sc.mean;
+    const z = pairs.map((x) => sc.scale(x.f));
     // nearest neighbours of each round, computed once and reused for every shuffle
     const nbrs = z.map((a, i) => z.map((b, j) => [j, i === j ? Infinity : a.reduce((s, v, t) => s + (v - b[t]) ** 2, 0)])
       .sort((p, q) => p[1] - q[1]).slice(0, k).map((p) => p[0]));
@@ -447,6 +466,6 @@
   return {
     findDice, groupRounds, mergeOverlap, sumOf, isTriple, sideOf, SUM_P, theory,
     chiSquareP, binomTest, stats, STRATEGIES, backtest, monteCarlo, mulberry32, randomRounds,
-    soundTest, bestByLuck, nextBet, topFacesForSide, binomUpper, faceEv, faceSignal, rankStrategies, walkForward, monteCarloWalkForward,
+    SOUND_MIN_ROUNDS, soundGuess, soundTest, bestByLuck, nextBet, topFacesForSide, binomUpper, faceEv, faceSignal, rankStrategies, walkForward, monteCarloWalkForward,
   };
 });
