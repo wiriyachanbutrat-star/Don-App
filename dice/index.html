@@ -246,9 +246,14 @@
         <button id="btnShare" class="primary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
           แชร์หน้าจอเกม</button>
-        <label class="btn">เปิดรูป<input type="file" id="file" accept="image/*" hidden></label>
+        <button id="btnCam" title="ส่องกล้องไปที่จอที่เปิดเกม">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/></svg>
+          กล้อง</button>
+        <label class="btn">เปิดรูป<input type="file" id="file" accept="image/*" multiple hidden></label>
         <span class="muted">หรือ Ctrl+V</span>
       </div>
+      <div class="warn" id="mobileHint" hidden style="margin-bottom:10px">มือถือ/แท็บเล็ตแชร์หน้าจอจากหน้าเว็บไม่ได้ ใช้ได้ 2 ทาง:
+        <b>แคปหน้าจอเกม</b> แล้วกด "เปิดรูป" (ลากกรอบครั้งแรกครั้งเดียว ครั้งต่อไประบบอ่านและเพิ่มตาใหม่ให้เอง เลือกหลายรูปพร้อมกันได้) หรือ <b>กล้อง</b> ส่องไปที่จออีกเครื่องที่เปิดเกม</div>
       <div class="stage" id="stage">
         <div class="empty" id="empty">
           <div class="big">เริ่มใช้งานใน 3 ขั้น</div>
@@ -269,7 +274,7 @@
         <div class="grid-fields">
           <label class="field">1 ตา =<select id="axis"><option value="col">คอลัมน์ (3 ลูกแนวตั้ง)</option><option value="row">แถว (3 ลูกแนวนอน)</option></select></label>
           <label class="field">ลำดับ<select id="order"><option value="ltr">ซ้าย→ขวา = เก่า→ใหม่</option><option value="rtl">ขวา→ซ้าย = เก่า→ใหม่</option></select></label>
-          <label class="field" title="อ่านไม่เจอลูกเต๋า → ลดค่า · พื้นหลังถูกอ่านเป็นลูกเต๋า → เพิ่มค่า">ความขาวหน้าเต๋า<input type="number" id="whiteTh" value="225" min="150" max="254"></label>
+          <label class="field" title="0 = วัดจากภาพเองทุกครั้ง (แนะนำ) · ถ้าจะตั้งเอง: อ่านไม่เจอ → ลด · พื้นหลังถูกอ่านเป็นลูกเต๋า → เพิ่ม">ความขาวหน้าเต๋า (0 = อัตโนมัติ)<input type="number" id="whiteTh" value="0" min="0" max="254"></label>
         </div>
       </details>
       <div id="readOut"></div>

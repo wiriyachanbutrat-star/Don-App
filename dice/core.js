@@ -114,6 +114,31 @@
     return { rounds, bad };
   }
 
+  /** Read the rounds in an image region. whiteTh 0 = derive it from the image: the dice faces are the
+   *  brightest thing in the box, and reading works at about 87% of their whiteness (measured from 100% down
+   *  to 70% brightness). The region is read again a little higher; if the two reads differ, it is unsure. */
+  function readDice(img, opts) {
+    const o = opts || {};
+    let th = o.whiteTh, tooDark = false;
+    if (!th) {
+      const n = img.width * img.height, hist = new Uint32Array(256);
+      for (let i = 0, p = 0; i < n; i++, p += 4) hist[Math.min(img.data[p], img.data[p + 1], img.data[p + 2])]++;
+      let acc = 0, white = 255;
+      for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.05) { white = v; break; } }
+      th = Math.max(120, Math.round(white * 0.87));
+      tooDark = white < 172; // below ~70% brightness pips start to be misread
+    }
+    const once = (t) => {
+      const dice = findDice(img, { whiteTh: t });
+      return { ...groupRounds(dice, o), dice, found: dice.length, th: t };
+    };
+    const a = once(th), b = once(th + 4);
+    const key = (r) => JSON.stringify(r.rounds);
+    a.tooDark = tooDark;
+    a.unsure = tooDark || !a.rounds.length || key(a) !== key(b) || a.bad.length > 0;
+    return a;
+  }
+
   const sameRound = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
   /** Align a freshly read strip with the end of history. Returns {added, overlap}. */
@@ -464,7 +489,7 @@
   }
 
   return {
-    findDice, groupRounds, mergeOverlap, sumOf, isTriple, sideOf, SUM_P, theory,
+    findDice, readDice, groupRounds, mergeOverlap, sumOf, isTriple, sideOf, SUM_P, theory,
     chiSquareP, binomTest, stats, STRATEGIES, backtest, monteCarlo, mulberry32, randomRounds,
     SOUND_MIN_ROUNDS, soundGuess, soundTest, bestByLuck, nextBet, topFacesForSide, binomUpper, faceEv, faceSignal, rankStrategies, walkForward, monteCarloWalkForward,
   };

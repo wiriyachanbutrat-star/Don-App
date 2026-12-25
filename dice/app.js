@@ -22,6 +22,8 @@
   if (!settings.autoBest) { settings.strategy = 'best'; settings.autoBest = true; }
   const betOpts = () => ({ money: settings.money, unit: +settings.unit, maxSteps: +settings.maxSteps, payout: +settings.payout, tripleKills: settings.tripleKills });
   const activeStrategy = () => (settings.strategy === 'best' ? C.rankStrategies(history, betOpts())[0].strategy : settings.strategy);
+  // whiteness is measured per picture now; move users off the old fixed 225 once
+  if (!settings.whiteAuto) { settings.whiteTh = 0; settings.whiteAuto = true; }
   const save = () => localStorage.setItem(KEY, JSON.stringify({ history, settings }));
 
   // ---------- capture source ----------
@@ -37,11 +39,15 @@
     if (!source) return [0, 0];
     return source.videoWidth !== undefined ? [source.videoWidth, source.videoHeight] : [source.naturalWidth, source.naturalHeight];
   }
-  function setSource(s) {
+  // keepSel: a new screenshot of the same size keeps the box dragged on the previous one
+  function setSource(s, keepSel) {
+    const [pw, ph] = srcSize();
     if (source && source.srcObject) source.srcObject.getTracks().forEach((t) => t.stop());
-    source = s; sel = null; overlay = [];
+    source = s; overlay = [];
+    const [w, h] = srcSize();
+    if (!(keepSel && sel && pw === w && ph === h)) sel = null;
     $('empty').hidden = true; view.hidden = false;
-    $('btnRead').disabled = true; $('auto').disabled = true;
+    $('btnRead').disabled = !sel; $('auto').disabled = !sel;
     cancelAnimationFrame(rafId);
     const loop = () => { draw(); if (source && source.srcObject) rafId = requestAnimationFrame(loop); };
     loop();
@@ -106,15 +112,58 @@
       startListening(stream);
     } catch (e) { $('readOut').textContent = 'แชร์หน้าจอไม่สำเร็จ: ' + e.message; }
   };
-  function loadImageBlob(blob) {
-    const img = new Image();
-    img.onload = () => { setSource(img); };
-    img.src = URL.createObjectURL(blob);
+  // phones and tablets cannot share their screen from a web page: offer the camera and screenshots instead
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
+    $('btnShare').hidden = true;
+    $('btnCam').classList.add('primary');
+    $('mobileHint').hidden = false;
   }
-  $('file').onchange = (e) => { if (e.target.files[0]) loadImageBlob(e.target.files[0]); e.target.value = ''; };
+  $('btnCam').onclick = async () => {
+    if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+      $('readOut').textContent = 'เปิดกล้องได้เฉพาะลิงก์ https:// (หรือ localhost) — ใช้วิธีแคปหน้าจอแล้วกด "เปิดรูป" แทน'; return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.srcObject = stream; await v.play();
+      stream.getVideoTracks()[0].addEventListener('ended', () => { $('auto').checked = false; document.body.classList.remove('live'); });
+      setSource(v);
+      $('readOut').innerHTML = '<div class="muted">ตั้งกล้องให้นิ่ง (วางบนขาตั้ง) แล้วลากกรอบครอบลูกเต๋าในแถบประวัติบนจอ · ถ้าอ่านไม่เจอ ระบบจะลองลดค่าความขาวให้เอง</div>';
+    } catch (e) { $('readOut').textContent = 'เปิดกล้องไม่สำเร็จ: ' + e.message; }
+  };
+  const loadImage = (blob) => new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img); img.onerror = rej;
+    img.src = URL.createObjectURL(blob);
+  });
+  // One or many screenshots. With a remembered box, each is read and its new rounds added when it joins the history.
+  async function loadImages(blobs) {
+    const notes = [];
+    for (const b of blobs) {
+      let img;
+      try { img = await loadImage(b); } catch { notes.push('เปิดรูปไม่ได้ 1 ไฟล์'); continue; }
+      setSource(img, true);
+      if (!sel) { if (blobs.length > 1) notes.push('ลากกรอบบนรูปนี้ก่อน แล้วเปิดรูปที่เหลืออีกครั้ง'); break; }
+      const res = readStrip();
+      draw();
+      if (!res || !res.rounds.length) { notes.push('รูปหนึ่งอ่านไม่เจอลูกเต๋า'); continue; }
+      if (res.unsure) { showRead(res, '<div class="muted">รูปนี้อ่านไม่แน่นอน จึงยังไม่เพิ่มให้เอง</div>'); return; }
+      const m = C.mergeOverlap(history, res.rounds);
+      if (history.length && m.overlap === 0) { showRead(res, '<div class="warn">รูปนี้ไม่ต่อกับประวัติ (อาจข้ามหลายตา หรืออ่านผิด) — ตรวจแล้วกดเพิ่มเอง</div>'); return; }
+      addRounds(m.added);
+      notes.push(`เพิ่ม ${m.added.length} ตาใหม่`);
+    }
+    if (sel && notes.length) $('readOut').innerHTML = `<div>${notes.join(' · ')}</div><div class="muted">แคปหน้าจอเกมครั้งต่อไปแล้วเปิดรูปได้เลย ระบบจำกรอบไว้แล้ว</div>`;
+    else if (notes.length) $('readOut').textContent = notes.join(' · ');
+  }
+  $('file').onchange = (e) => {
+    const files = [...e.target.files].sort((a, b) => a.lastModified - b.lastModified);
+    e.target.value = '';
+    if (files.length) loadImages(files);
+  };
   document.addEventListener('paste', (e) => {
     const item = [...(e.clipboardData || {}).items || []].find((i) => i.type.startsWith('image/'));
-    if (item) loadImageBlob(item.getAsFile());
+    if (item) loadImages([item.getAsFile()]);
   });
 
   // ---------- reading ----------
@@ -125,10 +174,10 @@
     gctx.drawImage(source, 0, 0);
     const x = Math.max(0, sel.x), y = Math.max(0, sel.y);
     const img = gctx.getImageData(x, y, Math.min(sel.w, w - x), Math.min(sel.h, h - y));
-    const dice = C.findDice(img, { whiteTh: settings.whiteTh });
-    overlay = dice.map((d) => ({ ...d, x: d.x + x, y: d.y + y }));
-    const g = C.groupRounds(dice, { axis: settings.axis, reverse: settings.order === 'rtl' });
-    return { ...g, found: dice.length };
+    // whiteness 0 = measured from the picture each time, so screenshots and camera pictures both read
+    const res = C.readDice(img, { whiteTh: +settings.whiteTh || 0, axis: settings.axis, reverse: settings.order === 'rtl' });
+    overlay = res.dice.map((d) => ({ ...d, x: d.x + x, y: d.y + y }));
+    return res;
   }
   const roundChip = (r) => {
     const s = C.sumOf(r), side = C.isTriple(r) ? 'T' : C.sideOf(r);
@@ -151,6 +200,7 @@
     out.innerHTML = `
       <div>พบลูกเต๋า ${res.found} ลูก → อ่านได้ <b>${res.rounds.length}</b> ตา${res.bad.length ? ` · ข้าม ${res.bad.length} กลุ่มที่อ่านไม่ครบ (กรอบแดง/ลูกถูกตัดขอบ)` : ''}</div>
       <div class="chips" style="margin:6px 0">${res.rounds.map(roundChip).join('')}</div>
+      ${res.unsure && res.rounds.length ? `<div class="warn">${res.tooDark ? 'ภาพมืดเกินไป — เพิ่มความสว่างจอหรือแสง' : 'ผลอ่านไม่นิ่ง (อ่านซ้ำได้ไม่ตรงกัน)'} · ตรวจตัวเลขทุกลูกก่อนกดเพิ่ม · ระบบจะไม่เพิ่มให้เองจนกว่าจะอ่านได้แน่นอน</div>` : ''}
       ${note || ''}
       <div class="row">
         <button class="primary" id="addNew" ${m.added.length ? '' : 'disabled'}>เพิ่มเฉพาะตาใหม่ (${m.added.length} ตา${history.length ? `, ซ้อนกับประวัติ ${m.overlap} ตา` : ''})</button>
@@ -171,7 +221,7 @@
     autoTimer = setInterval(() => {
       if (!$('auto').checked) return clearInterval(autoTimer);
       const res = readRegion(true);
-      if (!res || !res.rounds.length) return;
+      if (!res || !res.rounds.length || res.unsure) { if (res && res.unsure && res.rounds.length) showRead(res); return; }
       const key = JSON.stringify(res.rounds);
       if (key !== prevKey) { prevKey = key; return; }   // wait until stable
       if (key === mergedKey) return;
