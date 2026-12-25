@@ -469,9 +469,7 @@
       return;
     }
     // is the past winner better than chance? 6 systems were tried, so correct for that (Bonferroni)
-    const bt = C.binomTest(best.wins, best.bets, th.pWin);
-    const pAdj = Math.min(1, bt.p * rank.length);
-    const real = best.winRate > th.pWin && pAdj < 0.05 && best.bets >= 200;
+    const { pAdj, real } = strategyProof(rank, th);
     const wf = C.walkForward(history, opts);
     const key = JSON.stringify(opts);
     if (wfMcCache.key !== key && !wfMcCache.pending) {
@@ -506,7 +504,47 @@
     $('strategy').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
-  function renderAll() { renderNext(); renderFacePick(); renderHistory(); renderStats(); renderAuto(); renderBacktest(); }
+  // is the best system so far better than luck? 6 systems were tried, so correct for that (Bonferroni)
+  function strategyProof(rank, th) {
+    const best = rank[0];
+    const pAdj = best.bets ? Math.min(1, C.binomTest(best.wins, best.bets, th.pWin).p * rank.length) : 1;
+    return { best, pAdj, real: best.winRate > th.pWin && pAdj < 0.05 && best.bets >= 200 };
+  }
+
+  // ---------- the system's recommendation: one verdict from every check ----------
+  const ADVICE_ROUNDS = 300, ADVICE_SOUND = 100;
+  function renderAdvice() {
+    const n = history.length, opts = betOpts(), th = C.theory(opts);
+    const face = C.faceSignal(history);
+    const strat = n >= MIN_AUTO ? strategyProof(C.rankStrategies(history, opts), th) : null;
+    const snd = typeof soundPairs === 'undefined' ? null : soundResult();
+    const checks = [
+      { name: 'มีเลขที่ออกเกินดวงไหม', ready: n >= face.minRounds, hit: !!face.pick,
+        yes: face.pick && `เลข ${face.faces.filter((x) => x.proven).map((x) => x.face).join(', ')} ออกเกินดวง`, need: `ต้องมี ${face.minRounds} ตา` },
+      { name: 'มีสูตรที่ชนะเกินดวงไหม', ready: !!strat, hit: !!(strat && strat.real),
+        yes: strat && `"${C.STRATEGIES[strat.best.strategy].name}" ชนะเกินดวง`, need: `ต้องมี ${MIN_AUTO} ตา` },
+      { name: 'เสียงบอกผลได้ไหม', ready: !!snd, hit: soundLeaks(snd),
+        yes: 'เสียงต่างกันตามผล', need: `ต้องจับคู่เสียง ${C.SOUND_MIN_ROUNDS} ตา` },
+    ];
+    const found = checks.filter((c) => c.hit);
+    const head = found.length
+      ? `<div class="adv-verdict hit"><b>พบความผิดปกติ ${found.length} จุด — ตรวจให้แน่ก่อน</b><span>ตรวจว่าโปรแกรมอ่านลูกเต๋าถูก แล้วเก็บข้อมูลชุดใหม่อีก 100 ตาเพื่อดูว่ายังผิดปกติอยู่ไหม ถ้าหายไป แปลว่าเป็นดวง</span></div>`
+      : `<div class="adv-verdict"><b>ไม่แนะนำให้แทง</b><span>${n < ADVICE_ROUNDS ? 'ยังไม่พบข้อได้เปรียบ และข้อมูลยังน้อย — เก็บประวัติต่อโดยไม่ต้องแทง' : 'เก็บข้อมูลครบแล้ว ไม่พบข้อได้เปรียบ — เกมนี้สุ่มจริง ทุกสูตรเสียประมาณ ' + pct(-th.ev, 1) + ' ของเงินที่แทง'}</span></div>`;
+    const row = (c) => `<li class="${c.hit ? 'hit' : c.ready ? 'clear' : 'wait'}"><span class="adv-ic">${c.hit ? '!' : c.ready ? '✓' : '…'}</span>
+      <span>${c.name}</span><b>${c.hit ? c.yes : c.ready ? 'ไม่พบ' : 'รอข้อมูล — ' + c.need}</b></li>`;
+    const bar = (label, v, goal) => `<div class="adv-prog"><span>${label}</span><div class="bar"><i style="--v:${Math.min(100, (v / goal) * 100).toFixed(0)}%"></i></div><b>${v.toLocaleString()} / ${goal}</b></div>`;
+    $('advice').innerHTML = `${head}
+      <div class="adv-grid">
+        <ul class="adv-checks">${checks.map(row).join('')}</ul>
+        <div class="adv-side">
+          ${bar('ประวัติลูกเต๋า', n, ADVICE_ROUNDS)}
+          ${bar('ตาที่จับคู่เสียงได้', typeof soundPairs === 'undefined' ? 0 : soundPairs.length, ADVICE_SOUND)}
+          <div class="muted">เปิด "อ่านอัตโนมัติ" ทิ้งไว้ · เทียบกรอบเขียวกับลูกเต๋าจริงเป็นระยะ · ตัวเลขยิ่งมาก ผลยิ่งเชื่อได้</div>
+        </div>
+      </div>`;
+  }
+
+  function renderAll() { renderAdvice(); renderNext(); renderFacePick(); renderHistory(); renderStats(); renderAuto(); renderBacktest(); }
 
   // ---------- settings ----------
   $('strategy').innerHTML = '<option value="best">★ ดีสุดในอดีต (อัตโนมัติ)</option>' + Object.entries(C.STRATEGIES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
@@ -590,7 +628,7 @@
     const ev = recent.reduce((a, b) => (b.energy > a.energy ? b : a));
     const r = rs[0];
     soundPairs.push({ f: soundFeature(ev), side: C.sideOf(r), sum: C.sumOf(r), at: Date.now() });
-    saveSound(); renderSound(); renderFacePick();
+    saveSound(); renderSound(); renderFacePick(); renderAdvice();
   }
   let soundCache = { n: -1, res: null };
   function renderSound() {

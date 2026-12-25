@@ -154,6 +154,24 @@
   .fp-p b { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
   .fp-foot { padding: 10px 18px; font-size: 12.5px; }
   @media (max-width: 700px) { .fp-row { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; padding: 12px; } .fp-die { min-width: 0; font-size: 11.5px; } .fp-dice { gap: 6px; flex-wrap: nowrap; } .fp-p { grid-column: 1 / -1; text-align: left; grid-template-columns: auto auto; justify-content: start; gap: 8px; align-items: baseline; } .fp-p b { font-size: 17px; } }
+  .adv-verdict { display: grid; gap: 2px; padding: 12px 16px; border-radius: 12px; background: var(--bad-soft); margin-bottom: 14px; }
+  .adv-verdict b { font-size: 17px; color: var(--bad); }
+  .adv-verdict span { font-size: 13px; color: var(--text-secondary); }
+  .adv-verdict.hit { background: var(--warn-bg); border: 1px solid var(--warn-line); }
+  .adv-verdict.hit b { color: var(--text-primary); }
+  .adv-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .adv-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .adv-checks li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13.5px; }
+  .adv-checks li b { font-size: 13px; font-weight: 600; text-align: right; }
+  .adv-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--line); color: var(--text-secondary); }
+  li.clear .adv-ic { background: var(--good-soft); color: var(--good); } li.clear b { color: var(--good); }
+  li.hit .adv-ic { background: var(--warn-line); color: #5a4300; } li.wait b { color: var(--text-faint); font-weight: 500; }
+  .adv-side { display: grid; gap: 10px; }
+  .adv-prog { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; }
+  .adv-prog .bar { grid-column: 1 / -1; grid-row: 2; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .adv-prog .bar i { display: block; height: 100%; width: var(--v); background: var(--accent); border-radius: 99px; }
+  .adv-prog b { font-variant-numeric: tabular-nums; }
+  @media (max-width: 700px) { .adv-grid { grid-template-columns: 1fr; } .adv-checks li { grid-template-columns: 24px 1fr; } .adv-checks li b { grid-column: 2; text-align: left; } }
   .sub-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 10px; }
   .sub-row h3.sub { margin: 0; }
   .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
@@ -274,6 +292,11 @@
   </aside>
 
   <main class="content">
+    <section class="card advice">
+      <div class="card-h"><h2>คำแนะนำของระบบ</h2><span class="right muted">สรุปจากทุกการตรวจ</span></div>
+      <div id="advice"></div>
+    </section>
+
     <section class="card hero">
       <div class="hero-top"><h2>ตาต่อไป</h2><span class="muted">โอกาสจริงเท่าเดิมทุกตา ไม่ว่าประวัติจะเป็นอย่างไร</span></div>
       <div class="next" id="next"></div>
