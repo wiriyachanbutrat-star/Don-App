@@ -415,5 +415,42 @@ function check(name, cond, detail) {
   check('email: grouped body keeps each TF SL', gm.text.includes('3606.01') && gm.text.includes('3606.39'));
 }
 
+// ---- signal journal: record "เข้าได้" once, follow it to TP1 or SL ----
+{
+  const J = require('../lib/journal');
+  const sell = (tf, extra = {}) => ({ interval: tf, candleTime: '2026-12-27 20:00:00',
+    suggestion: { kind: 'confirmed', side: 'SELL', entry: 3624.75, sl: 3642.66, tp1: 3568.18, tp2: 3550.26, rr1: 3.16, candleTime: '2026-12-27 20:00:00', ...extra } });
+  const jr = [];
+  J.recordSignals(jr, 'XAU', [sell('4h')], 0);
+  J.recordSignals(jr, 'XAU', [sell('4h'), sell('1h', { candleTime: '2026-12-27 23:00:00' })], 0);
+  check('journal: one trade, recorded once, second TF merged', jr.length === 1 && jr[0].tfs.join() === '4h,1h', JSON.stringify(jr.map(j => j.tfs)));
+  check('journal: entry counted from candle close (H4 open 20:00 → 00:00)', jr[0].entryAt === Date.parse('2026-12-28T00:00:00Z'));
+  J.recordSignals(jr, 'XAU', [{ interval: '4h', suggestion: { kind: 'watch', side: 'SELL', zone: 3640 } }], 0);
+  check('journal: watching a zone is not recorded', jr.length === 1);
+
+  const bar = (t, h, l, c) => ({ time: t, high: h, low: l, close: c ?? (h + l) / 2 });
+  const w = { ...jr[0] };
+  J.resolve(w, [bar('2026-12-27 23:55:00', 3700, 3500), bar('2026-12-28 00:00:00', 3630, 3600), bar('2026-12-28 00:05:00', 3610, 3560)], 0);
+  check('journal: candles before entry ignored; TP1 hit → win', w.status === 'win' && w.r === 3.16, JSON.stringify(w));
+  check('journal: TP2 still pending after TP1 only', w.tp2Hit === null);
+  J.resolve(w, [bar('2026-12-28 00:10:00', 3560, 3549)], 0);
+  check('journal: TP2 reached later', w.tp2Hit === true);
+
+  const l = { ...jr[0] };
+  J.resolve(l, [bar('2026-12-28 00:00:00', 3645, 3560)], 0);
+  check('journal: SL and TP1 in one candle counts as a loss', l.status === 'loss' && l.r === -1);
+
+  const o = { ...jr[0] };
+  J.resolve(o, [bar('2026-12-28 00:00:00', 3630, 3610, 3612)], 0);
+  check('journal: neither hit → still open, last candle re-read', o.status === 'open' && o.checkedFrom === Date.parse('2026-12-28T00:00:00Z'));
+  J.resolve(o, [bar('2026-12-28 00:00:00', 3630, 3610, 3612)], o.entryAt + J.MAX_OPEN_MS + 1);
+  check('journal: open past 7 days → expired at last close', o.status === 'expired' && o.r === 0.71, JSON.stringify(o));
+
+  const sm = J.summarize([w, l, o], 'XAU');
+  check('journal: summary counts', sm.closed === 2 && sm.wins === 1 && sm.losses === 1 && sm.expired === 1 && sm.sumR === 2.87, JSON.stringify(sm));
+  check('journal: break-even win rate at RR 3.16 = 24%', Math.abs(sm.breakEven - 1 / 4.16) < 1e-9);
+  check('journal: other asset not counted', J.summarize([w], 'BTC').total === 0);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

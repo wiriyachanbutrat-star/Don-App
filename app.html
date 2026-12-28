@@ -199,6 +199,22 @@
   .waiting { margin: 6px 18px 18px; padding: 22px; border-radius: 12px; background: var(--panel-2); color: var(--muted); font-size: 13.5px; display: flex; align-items: center; justify-content: center; gap: 10px; }
   .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--gold); animation: rot .9s linear infinite; }
   @keyframes rot { to { transform: rotate(360deg); } }
+  .jr { padding: 20px 22px; margin-top: 18px; }
+  .jr-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .jr-k { background: var(--panel-2); border-radius: 12px; padding: 10px 14px; }
+  .jr-k b { display: block; font-size: 22px; font-family: var(--mono); }
+  .jr-k span { color: var(--muted); font-size: 12.5px; }
+  .jr-warn { color: var(--wait); font-size: 13px; margin: 0 0 12px; }
+  .jr-tf { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .jr-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .jr-tbl th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .jr-tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .jr-wrap { overflow-x: auto; }
+  .st { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 7px; }
+  .st.win { color: var(--buy); background: var(--buy-bg); }
+  .st.loss { color: var(--sell); background: var(--sell-bg); }
+  .st.open { color: var(--info); background: var(--info-bg); }
+  .st.expired { color: var(--muted); background: var(--panel-2); }
   .note { color: var(--faint); font-size: 12.5px; margin-top: 26px; line-height: 1.7; }
   .note b { color: var(--muted); }
 
@@ -273,6 +289,12 @@
     <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
     <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
   </div>
+
+  <div class="section-h" style="margin-top:26px">
+    <h3>บันทึกผลสัญญาณ · ระบบแจ้งแล้วได้หรือเสีย</h3>
+    <span>ทุกครั้งที่ขึ้น "เข้าได้" ระบบจดไว้ แล้วไล่ดูแท่ง M5 หลังแท่งสัญญาณปิดว่าราคาถึง TP1 หรือ SL ก่อน</span>
+  </div>
+  <div class="card jr" id="journal"><div class="skeleton" style="height:80px"></div></div>
 
   <div class="note">
     <b>อ่านบันไดราคายังไง:</b> แถว <span style="color:var(--sell)">แดง</span> = แนวต้าน (เหนือราคา) ·
@@ -559,6 +581,53 @@
     $('liveDot').className = 'dot live';
   }
 
+  // ---- signal journal ----
+  const ST = { win: 'ได้ (TP1)', loss: 'เสีย (SL)', open: 'รอผล', expired: 'หมดเวลา 7 วัน' };
+  const when = t => new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  let journalData = null;
+  async function loadJournal() {
+    try {
+      const r = await fetch('/api/journal?asset=' + asset);
+      if (!r.ok) return;
+      journalData = await r.json();
+      renderJournal();
+    } catch {}
+  }
+  function renderJournal() {
+    const j = journalData;
+    if (!j || j.asset !== asset) return;
+    const s = j.summary, f = asset === 'BTC' ? 0 : 2;
+    if (!s.total) {
+      $('journal').innerHTML = '<p style="margin:0;color:var(--muted)">ยังไม่มีสัญญาณ "เข้าได้" ที่บันทึกไว้ — เริ่มจดตั้งแต่ตอนนี้ ระบบจดให้เองเมื่อเปิดหน้านี้หรือตอนเช็กอีเมลแจ้งเตือน</p>';
+      return;
+    }
+    const money = rec => rec.exit == null ? '' : usd((rec.side === 'BUY' ? rec.exit - rec.entry : rec.entry - rec.exit) * (CONTRACT[asset] || 1) * lot);
+    const totalMoney = j.list.filter(x => x.exit != null).reduce((a, x) => a + (x.side === 'BUY' ? x.exit - x.entry : x.entry - x.exit), 0) * (CONTRACT[asset] || 1) * lot;
+    const wr = s.winRate == null ? '—' : Math.round(s.winRate * 100) + '%';
+    const be = s.breakEven == null ? '' : ` · ต้องชนะเกิน ${Math.round(s.breakEven * 100)}% ถึงจะคุ้ม (ที่ RR เฉลี่ย)`;
+    const tfLine = Object.entries(s.byTf).map(([tf, b]) => `${tfName(tf)} ${b.wins}/${b.n} (${b.sumR >= 0 ? '+' : ''}${b.sumR}R)`).join(' · ');
+    $('journal').innerHTML = `
+      <div class="jr-top">
+        <div class="jr-k"><b>${s.wins}<span style="font-size:15px;color:var(--faint)"> / ${s.closed}</span></b><span>ได้ / ที่จบแล้ว · รอผล ${s.open}</span></div>
+        <div class="jr-k"><b>${wr}</b><span>อัตราชนะ${be}</span></div>
+        <div class="jr-k"><b style="color:${s.sumR >= 0 ? 'var(--buy)' : 'var(--sell)'}">${s.sumR >= 0 ? '+' : ''}${s.sumR}R</b><span>รวม (1R = ระยะ SL)</span></div>
+        <div class="jr-k"><b style="color:${totalMoney >= 0 ? 'var(--buy)' : 'var(--sell)'}">${usd(totalMoney)}</b><span>ที่ ${lot.toFixed(2)} lot · 100 ไม้ล่าสุด</span></div>
+      </div>
+      ${s.closed < 30 ? `<p class="jr-warn">จบแล้วแค่ ${s.closed} ไม้ — ยังน้อยเกินไปที่จะบอกว่าระบบทำกำไรได้จริง ควรมีอย่างน้อย 30–50 ไม้</p>` : ''}
+      ${tfLine ? `<p class="jr-tf">แยกตามกรอบ (ได้/จบ): ${tfLine}</p>` : ''}
+      <div class="jr-wrap"><table class="jr-tbl">
+        <thead><tr><th>แจ้งเมื่อ</th><th>กรอบ</th><th>ฝั่ง</th><th class="num">เข้า</th><th class="num">SL</th><th class="num">TP1</th><th>ผล</th><th class="num">R</th><th class="num">เงิน</th><th>TP2</th></tr></thead>
+        <tbody>${j.list.map(x => `<tr>
+          <td>${when(x.entryAt)}</td><td>${x.tfs.map(tfName).join('+')}</td>
+          <td style="color:${x.side === 'BUY' ? 'var(--buy)' : 'var(--sell)'};font-weight:600">${x.side === 'BUY' ? 'ซื้อ' : 'ขาย'}</td>
+          <td class="num">${x.entry.toFixed(f)}</td><td class="num">${x.sl.toFixed(f)}</td><td class="num">${x.tp1.toFixed(f)}</td>
+          <td><span class="st ${x.status}">${ST[x.status]}</span>${x.exitAt ? ` <span style="color:var(--faint);font-size:12px">${when(x.exitAt)}</span>` : ''}</td>
+          <td class="num">${x.r == null ? '' : (x.r > 0 ? '+' : '') + x.r}</td><td class="num">${money(x)}</td>
+          <td>${x.status === 'win' ? (x.tp2Hit === true ? '✓ ถึง' : x.tp2Hit === false ? 'ไม่ถึง' : 'รอ') : ''}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <p style="color:var(--faint);font-size:12px;margin:10px 0 0">เข้าที่ราคาปิดแท่งสัญญาณ · แท่งที่โดนทั้ง SL และ TP1 นับเป็นเสีย (ไม่รู้ว่าอะไรก่อน) · ยังไม่รวมสเปรดและค่าคอม · ถ้าเห็นสัญญาณช้า ราคาจริงที่เข้าได้อาจต่างจากนี้</p>`;
+  }
+
   async function load() {
     if (loading) return;
     loading = true;
@@ -570,6 +639,7 @@
       data = j;
       $('err').innerHTML = '';
       render();
+      loadJournal();
     } catch (e) {
       const quota = /credits|minute|limit/i.test(e.message);
       $('err').innerHTML = `<div class="err">${quota ? 'ใช้โควต้าดึงราคาครบแล้วในนาทีนี้' : 'โหลดข้อมูลไม่สำเร็จ'} — ระบบจะลองใหม่เองใน 30 วินาที</div>`;
@@ -589,6 +659,7 @@
       $('assetSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       $('grid').innerHTML = '<div class="skeleton"></div>'.repeat(6);
       $('price').textContent = '—';
+      $('journal').innerHTML = '<div class="skeleton" style="height:80px"></div>';
       mountQuote();
       load();
     });
@@ -601,6 +672,7 @@
     lot = Math.round(v * 100) / 100;
     localStorage.setItem('plan.lot', String(lot));
     if (data) render();
+    renderJournal();
   });
   load();
   // Every minute normally; every 30 s while a timeframe is missing.

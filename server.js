@@ -6,11 +6,12 @@ const path = require('path');
 const express = require('express');
 const nodemailer = require('nodemailer');
 
-const { ASSETS, VALID_INTERVALS, getAnalysis, getLongSeries, getHistory } = require('./lib/marketData');
+const { ASSETS, VALID_INTERVALS, getAnalysis, getLongSeries, getHistory, getRawSeriesCached } = require('./lib/marketData');
 const { assetConfig, higherInterval, trendInterval } = require('./lib/strategy');
 const { getCommentary, MODEL: AI_MODEL } = require('./lib/aiCommentary');
 const { buildTfPlan } = require('./lib/tfPlan');
 const { alertKey, tradeKey, groupByTrade, formatAlert } = require('./lib/entryAlert');
+const journalLib = require('./lib/journal');
 const { runBacktest, runInstitutionalBacktest, runTriggerBacktest, runMeanReversionBacktest, runLqSniperBacktest, runMa200FadeBacktest } = require('./lib/backtest');
 
 const app = express();
@@ -239,8 +240,62 @@ app.get('/api/plan', async (req, res) => {
     return res.status(502).json({ error: 'ดึงข้อมูลราคาไม่สำเร็จ: ' + tfs[0].error });
   }
   // dataAt: when the headline price (M5, else the first TF that loaded) was fetched.
+  journalRecord(asset, tfs.filter(t => t.ok !== false && !t.stale));
   const head = tfs.find(t => t.interval === '5min' && t.dataAt) || tfs.find(t => t.dataAt);
   res.json({ asset, assetLabel: ASSETS[asset].label, price, candleTime, dataAt: head ? head.dataAt : null, generatedAt: new Date().toISOString(), tfs });
+});
+
+// ---------------------------------------------------------------------------
+// Signal journal — every "เข้าได้" shown by /api/plan or the email check is
+// recorded once and followed on M5 candles until TP1 (win) or SL (loss).
+// Kept in .cache/signal-journal.json so a restart keeps the record.
+// ---------------------------------------------------------------------------
+const JOURNAL_FILE = process.env.JOURNAL_FILE || path.join(__dirname, '.cache', 'signal-journal.json');
+let journal = [];
+try { journal = JSON.parse(fs.readFileSync(JOURNAL_FILE, 'utf8')); } catch { journal = []; }
+function saveJournal() {
+  try {
+    fs.mkdirSync(path.dirname(JOURNAL_FILE), { recursive: true });
+    fs.writeFileSync(JOURNAL_FILE, JSON.stringify(journal));
+  } catch (e) { console.error('[journal] could not save:', e.message); }
+}
+function journalRecord(asset, plans) {
+  const added = journalLib.recordSignals(journal, asset, plans);
+  if (added.length) saveJournal();
+}
+// Resolve on M5 (320 bars ≈ 1 day); after a longer gap fall back to H1, then H4.
+let journalRunning = false;
+async function journalResolve() {
+  if (journalRunning || !process.env.TWELVE_DATA_API_KEY) return;
+  journalRunning = true;
+  let changed = false;
+  try {
+    for (const asset of Object.keys(ASSETS)) {
+      const pending = journal.filter(j => j.asset === asset && (j.status === 'open' || (j.status === 'win' && j.tp2Hit === null)));
+      if (!pending.length) continue;
+      const oldest = Math.min(...pending.map(j => j.checkedFrom));
+      for (const tf of ['5min', '1h', '4h']) {
+        let candles;
+        try { candles = await getRawSeriesCached(asset, tf); } catch (e) { console.error(`[journal] ${asset} ${tf}:`, e.message); break; }
+        const first = Date.parse(candles[0].time.replace(' ', 'T') + 'Z');
+        if (first > oldest && tf !== '4h') continue;      // gap longer than this series: use a bigger TF
+        for (const rec of pending) if (journalLib.resolve(rec, candles)) changed = true;
+        break;
+      }
+    }
+  } finally {
+    journalRunning = false;
+    if (changed) saveJournal();
+  }
+}
+setInterval(journalResolve, 5 * 60 * 1000);
+setTimeout(journalResolve, 30 * 1000);
+
+app.get('/api/journal', async (req, res) => {
+  const asset = pickAsset(req.query.asset);
+  await journalResolve().catch(() => {});
+  const list = journal.filter(j => j.asset === asset).slice(-100).reverse();
+  res.json({ asset, summary: journalLib.summarize(journal, asset), list });
 });
 
 // ---------------------------------------------------------------------------
@@ -286,6 +341,7 @@ async function checkAndSendEntryEmails() {
         const a = await getAnalysis(EMAIL_ASSET, interval);
         if (a.stale) continue;
         const plan = buildTfPlan(a);
+        journalRecord(EMAIL_ASSET, [plan]);
         const key = alertKey(EMAIL_ASSET, plan);
         if (!key) continue;
         const tKey = tradeKey(EMAIL_ASSET, plan);
